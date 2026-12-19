@@ -24,10 +24,11 @@ export type Note = { note: number; beat: number; duration: number; velocity: num
 export type Transport = {
   beat: number; bpm: number; playing: boolean; metronome: boolean;
   recording: number | null; count_in: number; record_mode: Mode | null; record_full: boolean; copying: boolean
+  recording_audio_beats: number
 }
 export type Telemetry = {
   status: { transport: Transport; live: Patch; tracks: Track[]; volume: number; voices: number; polyphony: number; peak: [number, number] };
-  wave: number[]; timeline: Note[][];
+  wave: number[]; timeline: Note[][]; recording_preview: Note[];
   device: { name: string; backend: string; sample_rate: number; input: boolean; error: string | null };
   metrics: { cpu: number; worst_ms: number; late_blocks: number; processing_overruns: number; delivery_gaps: number; stream_errors: number; latency_ms: number; frames: number }
 }

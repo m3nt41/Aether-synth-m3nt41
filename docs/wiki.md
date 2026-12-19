@@ -32,18 +32,19 @@ El pedal retiene las notas después de soltar las teclas. **Sustain** en la envo
 
 ## Graba y mezcla loops
 
-1. Selecciona una de las ocho pistas y configura su número de compases. Ajusta **BPM**, el **Metrónomo** y la cuenta de **Entrada**.
-2. Elige un modo. **Notas** sustituye la toma de eventos. **Overdub** añade notas y movimientos de parámetros. **Audio** captura el instrumento en vivo y, si habilitas la entrada en **Audio / MIDI**, también la captura predeterminada de Windows.
-3. Elige **Libre** o una rejilla de **1/16**, **1/8** o **1/4**, y pulsa **Grabar**. Toca tras la cuenta de entrada. **Notas** y **Audio** terminan al completar el ciclo como máximo. En **Overdub**, pulsa **Finalizar**.
-4. Usa **M** para silenciar una pista, **S** para escucharla en solo y sus deslizadores para ajustar volumen y panorama. **Deshacer toma** recupera la toma anterior.
+1. Selecciona una de las ocho capas y configura su número de compases. Desde **Tocar en vivo**, **Grabar** usa la primera capa libre. Para rehacer una capa existente, selecciónala explícitamente.
+2. Ajusta **BPM**, el **Metrónomo** y la cuenta de **Entrada**. Puedes escribir el BPM o usar la rueda del ratón encima del control.
+3. Elige un modo. **Notas** sustituye la toma de eventos cuando grabas notas nuevas. **Overdub** añade notas y movimientos de parámetros. **Audio** captura el instrumento en vivo y, si habilitas la entrada en **Audio / MIDI**, también la captura predeterminada de Windows.
+4. Elige **Libre** o una rejilla de **1/16**, **1/8** o **1/4**, y pulsa **Grabar**. Si ya suena un loop, vuelve al inicio y entra tras la cuenta configurada. La capa muestra en rosa las notas que vas tocando, incluidas las que mantienes pulsadas. En **Audio** muestra cuánto del clip se ha capturado. **Notas** y **Audio** terminan al completar el ciclo como máximo. En **Overdub**, pulsa **Finalizar**.
+5. Usa **M** para silenciar una pista, **S** para escucharla en solo y sus deslizadores para ajustar volumen y panorama. **Deshacer toma** recupera la toma anterior.
 
-Con el transporte en marcha, las notas se arman para un límite de compás y el audio para un límite de loop. La captura permite hasta 24 segundos por pista a 48 kHz. Los clips de audio cambian su velocidad al variar el BPM. Las notas grabadas conservan su afinación.
+La captura permite hasta 24 segundos por pista a 48 kHz. Los clips de audio cambian su velocidad al variar el BPM. Las notas grabadas conservan su afinación.
 
 | Botón | Qué ocurre |
 | --- | --- |
 | **▶ Reproducir** | Inicia los loops desde el comienzo. |
-| **Finalizar** | Guarda la toma y corta las notas y efectos de la interpretación en vivo. El transporte sigue reproduciendo los loops. |
-| **■ Detener** | Finaliza la toma activa, silencia los loops y sus colas con un fundido breve y vuelve al inicio. |
+| **Finalizar** | Durante la entrada cancela la cuenta. Una vez iniciada la toma, la guarda y corta las notas y efectos en vivo mientras siguen los loops. |
+| **■ Detener** | Guarda la toma activa y conserva las capas previas. Silencia los loops y sus colas con un fundido breve y vuelve al inicio. |
 | **PANIC** | Detiene y silencia de inmediato, incluso con **Freeze** o sustain activados. |
 
 ## Guarda, exporta y conecta MIDI

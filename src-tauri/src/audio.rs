@@ -50,6 +50,7 @@ pub struct Telemetry {
     pub wave: Vec<f32>,
     pub device: DeviceInfo,
     pub timeline: [Vec<NoteEvent>; TRACKS],
+    pub recording_preview: Vec<NoteEvent>,
     pub metrics: Metrics,
 }
 
@@ -70,6 +71,7 @@ struct Probe {
     status: Status,
     wave: [f32; SCOPE],
     timeline: [[Option<NoteEvent>; 48]; TRACKS],
+    recording_preview: [Option<NoteEvent>; 48],
     metrics: Metrics,
 }
 
@@ -224,7 +226,12 @@ impl Work {
                     let interval = notes.len().div_ceil(48).max(1);
                     std::array::from_fn(|i| notes.get(i * interval).copied())
                 });
-                (self.engine.status(), wave, timeline)
+                (
+                    self.engine.status(),
+                    wave,
+                    timeline,
+                    self.engine.recording_preview(),
+                )
             });
         let seconds = start.elapsed().as_secs_f32();
         let overrun = seconds > budget && frames > 0;
@@ -245,11 +252,12 @@ impl Work {
         if budget > 0.0 {
             self.timing.cpu += 0.07 * (seconds * 100.0 / budget - self.timing.cpu);
         }
-        if let Some((status, wave, timeline)) = probe {
+        if let Some((status, wave, timeline, recording_preview)) = probe {
             let _ = self.monitor.push(Probe {
                 status,
                 wave,
                 timeline,
+                recording_preview,
                 metrics: Metrics {
                     stream_errors: self.errors.load(Relaxed),
                     latency_ms: (hardware_latency.unwrap_or(f64::from(budget)) * 1000.0) as f32,
@@ -348,6 +356,7 @@ impl Audio {
                                         wave: vec![0.0; SCOPE],
                                         device: info,
                                         timeline: std::array::from_fn(|_| Vec::new()),
+                                        recording_preview: Vec::new(),
                                         metrics: initial_metrics,
                                     }));
                                     let _ = stopped.recv();
@@ -374,6 +383,7 @@ impl Audio {
                             wave: vec![0.0; SCOPE],
                             device: info,
                             timeline: std::array::from_fn(|_| Vec::new()),
+                            recording_preview: Vec::new(),
                             metrics: initial_metrics,
                         }));
                         while matches!(
@@ -388,6 +398,7 @@ impl Audio {
                                     status: work.engine.status(),
                                     wave: [0.0; SCOPE],
                                     timeline: [[None; 48]; TRACKS],
+                                    recording_preview: [None; 48],
                                     metrics: initial_metrics,
                                 });
                             }
@@ -498,6 +509,10 @@ impl Audio {
                 notes.clear();
                 notes.extend(preview.into_iter().flatten());
             }
+            cache.recording_preview.clear();
+            cache
+                .recording_preview
+                .extend(probe.recording_preview.into_iter().flatten());
             cache.metrics = probe.metrics;
         }
         Ok(cache.clone())

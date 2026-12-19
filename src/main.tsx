@@ -6,7 +6,7 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import { Keyboard } from './keyboard'
 import { Envelope, Meter, Signal } from './visuals'
 import { LENGTHS, LIVE, WAVES, parameters, send, waveLabels } from './model'
-import type { Library, Mode, Param, Patch, Preset, Telemetry, Track } from './model'
+import type { Library, Mode, Note, Param, Patch, Preset, Telemetry, Track } from './model'
 import './styles.css'
 
 const projectFilter = [{ name: 'Proyecto AETHER', extensions: ['json'] }]
@@ -56,6 +56,66 @@ function Switch({ children, on, toggle }: { children: ReactNode; on: boolean; to
   return <button type="button" className={`switch ${on ? 'on' : ''}`} aria-pressed={on} onClick={toggle}>{children}</button>
 }
 
+function Tempo({ bpm, disabled, onChange }: { bpm: number; disabled: boolean; onChange: (bpm: number) => void }) {
+  const label = useRef<HTMLLabelElement>(null)
+  const requested = useRef<number | null>(null)
+  const timeout = useRef(0)
+  const [preview, setPreview] = useState<number | null>(null)
+  const [draft, setDraft] = useState<string | null>(null)
+  useEffect(() => {
+    if (requested.current === bpm) {
+      requested.current = null
+      setPreview(null)
+    }
+  }, [bpm])
+  useEffect(() => () => window.clearTimeout(timeout.current), [])
+  useEffect(() => {
+    const target = label.current
+    if (!target || disabled) return
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey || !event.deltaY) return
+      event.preventDefault()
+      const typed = Number(draft)
+      const current = requested.current ?? (typed >= 35 && typed <= 250 ? typed : bpm)
+      const next = Math.min(250, Math.max(35, Math.round(current) - Math.sign(event.deltaY)))
+      if (next === current) return
+      setDraft(null)
+      requested.current = next
+      setPreview(next)
+      window.clearTimeout(timeout.current)
+      timeout.current = window.setTimeout(() => {
+        requested.current = null
+        setPreview(null)
+      }, 300)
+      onChange(next)
+    }
+    target.addEventListener('wheel', wheel, { passive: false })
+    return () => target.removeEventListener('wheel', wheel)
+  }, [bpm, draft, disabled, onChange])
+  return <label ref={label} className="bpm" title="Gira la rueda aquí para ajustar el BPM">
+    <input aria-label="Tempo BPM" type="number" min="35" max="250" step="1" disabled={disabled}
+      value={draft ?? preview ?? bpm} onChange={event => setDraft(event.target.value)}
+      onBlur={() => {
+        const value = Number(draft)
+        if (value >= 35 && value <= 250) onChange(value)
+        setDraft(null)
+      }}
+      onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}/>
+    <span>BPM</span>
+  </label>
+}
+
+function ClipNotes({ notes, beats, preview = false }: { notes: Note[]; beats: number; preview?: boolean }) {
+  return notes.filter(note => note.beat < beats).flatMap((note, index) => {
+    const tail = Math.max(0, note.beat + note.duration - beats)
+    const y = 82 - (note.note % 24) * 2.9
+    const segment = (key: string, beat: number, duration: number) =>
+      <span className={`note-event${preview ? ' note-in-progress' : ''}`} key={key}
+        style={{ left: `${beat / beats * 100}%`, width: `${duration / beats * 100}%`, top: `${y}%`, opacity: .48 + note.velocity * .52 }}/>
+    return [segment(`${index}a`, note.beat, Math.min(note.duration, beats - note.beat)), ...(tail ? [segment(`${index}b`, 0, tail)] : [])]
+  })
+}
+
 function App() {
   const [data, setData] = useState<Telemetry | null>(null)
   const [library, setLibrary] = useState<Library | null>(null)
@@ -83,16 +143,17 @@ function App() {
   const [barsOut, setBarsOut] = useState(4)
   const [stem, setStem] = useState<number | null>(null)
   const [destination, setDestination] = useState(0)
-  const [bpmDraft, setBpmDraft] = useState<string | null>(null)
   const [draft, setDraft] = useState<{ track: number; patch: Patch; presetBase?: Patch } | null>(null)
   const [inputReset, setInputReset] = useState(0)
   const draftTimeout = useRef<number>(0)
+  const recordRequest = useRef<{ cancelled: boolean } | null>(null)
 
   const syncLibrary = useCallback(async () => setLibrary(await invoke<Library>('library')), [])
   const tellError = useCallback((error: unknown) => { setError(String(error)); setMessage('') }, [])
   const event = useCallback(async (kind: string, fields: Record<string, unknown> = {}) => {
     try { await send(kind, fields) } catch (error) { tellError(error) }
   }, [tellError])
+  const changeTempo = useCallback((bpm: number) => { void event('bpm', { bpm }) }, [event])
 
   useEffect(() => {
     let alive = true
@@ -127,6 +188,8 @@ function App() {
   const editingClip = recording || !!transport?.copying
   const trackNames = library?.track_names ?? []
   const focusTrack = selection < LIVE ? selection : 0
+  const recordTrack = selection < LIVE ? selection :
+    (status?.tracks.findIndex(track => !track.notes && !track.audio_frames && !track.automation) ?? -1)
 
   function optimistic(patch: Patch, presetBase?: Patch) {
     window.clearTimeout(draftTimeout.current)
@@ -192,28 +255,40 @@ function App() {
     const { volume, pan, mute, solo } = { ...track, ...next }
     void event('mix', { track: index, volume, pan, mute, solo })
   }
-  function startRecord() {
-    if (recording) {
+  async function startRecord() {
+    if (recordRequest.current) {
+      cancelRecordRequest()
       setInputReset(value => value + 1)
-      void event('end_record')
+      await event('end_record')
       return
     }
-    const target = status?.tracks[focusTrack]
-    if (selection === LIVE && target && target.notes === 0 && target.audio_frames === 0 && target.automation === 0 && patch && mode !== 'audio') {
-      void invoke('select_preset', { track: focusTrack, name: selectedName ?? 'Personalizado', patch, presetBase: presetBase ?? patch })
-        .then(syncLibrary).then(() => event('record', { track: focusTrack, mode, count_in: countIn, grid })).catch(tellError)
-    } else { void event('record', { track: focusTrack, mode, count_in: countIn, grid }) }
+    if (recording) {
+      setInputReset(value => value + 1)
+      await event('end_record')
+      return
+    }
+    if (recordTrack < 0) { tellError('Selecciona una capa para grabar. Las ocho capas ya tienen contenido.'); return }
+    const request = { cancelled: false }
+    recordRequest.current = request
+    try {
+      const copyInstrument = selection === LIVE && patch && mode !== 'audio'
+      if (copyInstrument) {
+        await invoke('select_preset', { track: recordTrack, name: selectedName ?? 'Personalizado', patch, presetBase: presetBase ?? patch })
+        void syncLibrary().catch(tellError)
+      }
+      if (request.cancelled) return
+      if (transport?.playing) setInputReset(value => value + 1)
+      await send('record', { track: recordTrack, mode, count_in: countIn, grid })
+    } catch (error) { tellError(error) } finally { recordRequest.current = null }
+  }
+  function cancelRecordRequest() {
+    if (recordRequest.current) recordRequest.current.cancelled = true
   }
   function toggleTransport() {
     if (!data?.metrics.frames) return
+    cancelRecordRequest()
     if (transport?.playing) setInputReset(value => value + 1)
     void event('toggle_playback')
-  }
-  function submitBpm() {
-    if (bpmDraft === null) return
-    const bpm = Number(bpmDraft)
-    if (bpm >= 35 && bpm <= 250) void event('bpm', { bpm })
-    setBpmDraft(null)
   }
   const presetList = (onlyCustom ? library?.custom ?? [] : [...(library?.factory ?? []), ...(library?.custom ?? [])])
     .filter(item => item.name.toLowerCase().includes(query.toLowerCase()))
@@ -233,7 +308,7 @@ function App() {
         <strong>{data?.metrics.frames ? `${data.metrics.cpu.toFixed(1)}% CPU` : '—'}</strong>
         <strong>{data?.metrics.frames ? `${data.metrics.latency_ms.toFixed(1)} ms` : '—'}</strong>
       </div>
-      <button className="panic" onClick={() => { setInputReset(value => value + 1); void event('panic') }} title="Detener y silenciar de inmediato">PANIC</button>
+      <button className="panic" onClick={() => { cancelRecordRequest(); setInputReset(value => value + 1); void event('panic') }} title="Detener y silenciar de inmediato">PANIC</button>
     </header>
 
     {(error || message || data?.device.error || transport?.record_full) && <div className="notification" role="status">
@@ -318,11 +393,11 @@ function App() {
           <button className={transport?.playing ? 'on' : 'play'} title="Reproducir desde el inicio · Espacio alterna reproducir y detener" aria-label="Reproducir" aria-pressed={!!transport?.playing}
             disabled={!data?.metrics.frames} onClick={() => void event('play', { enabled: true })}>▶</button>
           <button title="Detener, silenciar y volver al inicio" aria-label="Detener"
-            disabled={!data?.metrics.frames} onClick={() => { setInputReset(value => value + 1); void event('play', { enabled: false }) }}>■</button>
-          <button className={`record ${recording ? 'recording' : ''}`} disabled={!!transport?.copying || !data?.metrics.frames} onClick={startRecord} aria-label={recording ? 'Finalizar grabación' : 'Grabar en pista seleccionada'}><i />{recording ? 'Finalizar' : 'Grabar'}</button>
-          <label className="bpm"><input aria-label="Tempo BPM" type="number" min="35" max="250" step="1" disabled={recording && transport?.record_mode === 'audio'}
-            value={bpmDraft ?? transport?.bpm ?? 80} onChange={event => setBpmDraft(event.target.value)}
-            onBlur={submitBpm} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}/><span>BPM</span></label>
+            disabled={!data?.metrics.frames} onClick={() => { cancelRecordRequest(); setInputReset(value => value + 1); void event('play', { enabled: false }) }}>■</button>
+          <button className={`record ${recording ? 'recording' : ''}`} disabled={!!transport?.copying || !data?.metrics.frames}
+            title={recording ? 'Finalizar grabación' : recordTrack < 0 ? 'Selecciona la capa donde quieres grabar' : `Grabar en ${trackNames[recordTrack] ?? `Capa ${recordTrack + 1}`}`}
+            onClick={() => void startRecord()} aria-label={recording ? 'Finalizar grabación' : 'Grabar en pista seleccionada'}><i />{recording ? 'Finalizar' : 'Grabar'}</button>
+          <Tempo bpm={transport?.bpm ?? 80} disabled={recording && transport?.record_mode === 'audio'} onChange={changeTempo}/>
           <Switch on={!!transport?.metronome} toggle={() => void event('metronome', { enabled: !transport?.metronome })}>Metrónomo</Switch>
         </div>
         <div className="record-options">
@@ -345,12 +420,10 @@ function App() {
             <div className="clip" style={{ '--bars': track.bars } as CSSProperties} aria-label={`Clip de ${track.bars} compases, ${track.notes} notas`}>
               <div className="beat-lines"/>
               {track.audio_frames > 0 && <div className="audio-clip" style={{ width: `${Math.min(100, track.audio_frames / track.audio_rate * track.audio_bpm / 60 / beats * 100)}%` }}>Audio</div>}
-              {data?.timeline[i].filter(note => note.beat < beats).flatMap((note, index) => {
-                const tail = Math.max(0, note.beat + note.duration - beats)
-                const y = 82 - (note.note % 24) * 2.9
-                const el = (key: string, beat: number, duration: number) => <span className="note-event" key={key} style={{ left: `${beat / beats * 100}%`, width: `${duration / beats * 100}%`, top: `${y}%`, opacity: .48 + note.velocity * .52 }}/>
-                return [el(`${index}a`, note.beat, Math.min(note.duration, beats - note.beat)), ...(tail ? [el(`${index}b`, 0, tail)] : [])]
-              })}
+              <ClipNotes notes={data?.timeline[i] ?? []} beats={beats}/>
+              {trackRecording && <ClipNotes notes={data?.recording_preview ?? []} beats={beats} preview/>}
+              {trackRecording && transport.recording_audio_beats > 0 &&
+                <div className="audio-clip recording-audio" style={{ width: `${Math.min(100, transport.recording_audio_beats / beats * 100)}%` }}/>}
               {transport?.playing && <span className="playhead" style={{ left: `${time * 100}%` }}/>}
               {trackRecording && <strong className="clip-status">{transport.count_in > .001 ? `Entrada en ${Math.ceil(transport.count_in)} pulsos` : transport.record_mode === 'overdub' ? 'Overdub' : 'Grabando'}</strong>}
               {!trackRecording && track.automation > 0 && <span className="automation-flag" title={`${track.automation} cambios de parámetros`}>AUTO</span>}

@@ -262,6 +262,7 @@ pub struct TransportStatus {
     pub recording: Option<usize>,
     pub count_in: f64,
     pub record_mode: Option<RecordMode>,
+    pub recording_audio_beats: f64,
     pub record_full: bool,
     pub copying: bool,
 }
@@ -279,7 +280,6 @@ pub struct Status {
 struct Recorder {
     track: usize,
     mode: RecordMode,
-    start: f64,
     grid: f64,
     started: bool,
 }
@@ -401,8 +401,13 @@ impl Engine {
                 count_in: self
                     .recorder
                     .as_ref()
-                    .map_or(0.0, |rec| (rec.start - self.beat).max(0.0)),
+                    .map_or(0.0, |_| (-self.beat).max(0.0)),
                 record_mode: self.recorder.as_ref().map(|rec| rec.mode),
+                recording_audio_beats: self
+                    .recorder
+                    .as_ref()
+                    .filter(|rec| rec.mode == RecordMode::Audio)
+                    .map_or(0.0, |_| self.take.audio.len() as f64 * self.step),
                 record_full: self.record_full,
                 copying: self.copy_audio.is_some(),
             },
@@ -417,6 +422,30 @@ impl Engine {
 
     pub fn notes(&self, track: usize) -> &[NoteEvent] {
         &self.lanes[track].clip.notes
+    }
+    pub fn recording_preview<const N: usize>(&self) -> [Option<NoteEvent>; N] {
+        let Some(rec) = self
+            .recorder
+            .as_ref()
+            .filter(|rec| rec.started && rec.mode != RecordMode::Audio)
+        else {
+            return [None; N];
+        };
+        let held = self.held.iter().flatten();
+        let released_slots = N.saturating_sub(held.clone().count());
+        let interval = self.take.notes.len().div_ceil(released_slots.max(1)).max(1);
+        let mut held = held.map(|note| self.captured_note(*note, rec, false));
+        std::array::from_fn(|index| {
+            if index < released_slots {
+                self.take
+                    .notes
+                    .get(index * interval)
+                    .copied()
+                    .or_else(|| held.next())
+            } else {
+                held.next()
+            }
+        })
     }
     pub fn automation(&self, track: usize) -> &[Automation] {
         &self.lanes[track].clip.automation
@@ -488,25 +517,30 @@ impl Engine {
             return;
         };
         let Some(rec) = &self.recorder else { return };
+        if self.take.notes.len() == MAX_EVENTS {
+            self.record_full = true;
+            return;
+        }
+        self.take.notes.push(self.captured_note(note, rec, true));
+    }
+    fn captured_note(&self, note: HeldNote, rec: &Recorder, finalize: bool) -> NoteEvent {
         let length = self.lanes[rec.track].length();
         let minimum = (f64::from(self.bpm) * f64::from(LIVE_MIN_GATE_MS) / 60_000.0).max(0.005);
         let mut duration = (self.beat - note.start).clamp(minimum, length);
         let mut beat = note.start.rem_euclid(length);
         if rec.grid > 0.0 {
             beat = ((beat / rec.grid).round() * rec.grid).rem_euclid(length);
-            duration = ((duration / rec.grid).round() * rec.grid).clamp(rec.grid, length);
+            if finalize {
+                duration = ((duration / rec.grid).round() * rec.grid).clamp(rec.grid, length);
+            }
         }
-        if self.take.notes.len() == MAX_EVENTS {
-            self.record_full = true;
-            return;
-        }
-        self.take.notes.push(NoteEvent {
+        NoteEvent {
             note: note.note,
             velocity: note.velocity,
             track: rec.track as u8,
             beat,
             duration,
-        });
+        }
     }
     fn end_record(&mut self) {
         for index in 0..self.held.len() {
@@ -518,6 +552,14 @@ impl Engine {
             return;
         };
         if !rec.started {
+            return;
+        }
+        let empty = if rec.mode == RecordMode::Audio {
+            self.take.audio.is_empty()
+        } else {
+            self.take.notes.is_empty() && self.take.automation.is_empty()
+        };
+        if empty {
             return;
         }
         let lane = &mut self.lanes[rec.track];
@@ -547,9 +589,13 @@ impl Engine {
                     .automation
                     .extend(self.take.automation.iter().take(points));
             } else {
-                std::mem::swap(&mut lane.undo.notes, &mut lane.clip.notes);
+                if self.take.notes.is_empty() {
+                    lane.undo.notes.extend_from_slice(&lane.clip.notes);
+                } else {
+                    std::mem::swap(&mut lane.undo.notes, &mut lane.clip.notes);
+                    std::mem::swap(&mut lane.clip.notes, &mut self.take.notes);
+                }
                 std::mem::swap(&mut lane.undo.automation, &mut lane.clip.automation);
-                std::mem::swap(&mut lane.clip.notes, &mut self.take.notes);
                 std::mem::swap(&mut lane.clip.automation, &mut self.take.automation);
             }
             lane.clip.sort();
@@ -601,6 +647,9 @@ impl Engine {
         self.live_fx.patch(patch);
     }
     pub fn command(&mut self, command: Command) {
+        if let Some(rec) = &mut self.recorder {
+            rec.started |= self.beat + EPSILON >= 0.0;
+        }
         match command {
             Command::NoteOn { note, velocity, id } => {
                 self.note_on(LIVE, note, velocity, id);
@@ -619,7 +668,7 @@ impl Engine {
                             id,
                             note: note.min(127),
                             velocity: finite(velocity, 0.01, 1.0, 0.8),
-                            start: self.beat,
+                            start: self.beat.max(0.0),
                             down: true,
                         });
                     } else {
@@ -694,7 +743,7 @@ impl Engine {
                         if self.take.automation.len() == MAX_AUTOMATION {
                             self.record_full = true;
                         } else {
-                            let mut beat = self.beat.rem_euclid(lane.length());
+                            let mut beat = self.beat.max(0.0).rem_euclid(lane.length());
                             if rec.grid > 0.0 {
                                 beat = ((beat / rec.grid).round() * rec.grid)
                                     .rem_euclid(lane.length());
@@ -777,22 +826,18 @@ impl Engine {
                 mode,
                 count_in,
                 grid,
-            } if track < TRACKS && self.recorder.is_none() && self.copy_audio.is_none() => {
-                let was_playing = self.playing;
+            } if track < TRACKS && self.copy_audio.is_none() => {
+                if self.recorder.is_some() {
+                    self.command(Command::EndRecord);
+                    return;
+                }
+                if self.playing {
+                    self.stop_transport(true);
+                }
                 self.command(Command::Play { enabled: true });
                 let count = f64::from(count_in.min(4)) * 4.0;
-                let alignment = if mode == RecordMode::Audio {
-                    self.lanes[track].length()
-                } else {
-                    4.0
-                };
-                let start = if was_playing {
-                    ((self.beat + count - EPSILON) / alignment).ceil() * alignment
-                } else {
-                    self.beat = -count;
-                    self.click_beat = -(count as i64) - 1;
-                    0.0
-                };
+                self.beat = -count;
+                self.click_beat = -(count as i64) - 1;
                 self.take.clear();
                 self.take.audio_bpm = self.bpm;
                 self.held.fill(None);
@@ -800,17 +845,18 @@ impl Engine {
                 self.recorder = Some(Recorder {
                     track,
                     mode,
-                    start,
                     grid: if [0.25, 0.5, 1.0].contains(&grid) {
                         grid
                     } else {
                         0.0
                     },
-                    started: start <= self.beat + EPSILON,
+                    started: count == 0.0,
                 });
             }
             Command::EndRecord => {
-                if self.recorder.is_some() {
+                if self.recorder.as_ref().is_some_and(|rec| !rec.started) {
+                    self.stop_transport(true);
+                } else if self.recorder.is_some() {
                     self.end_record();
                     self.silence_live();
                     self.live_cut.begin(self.rate.div_ceil(200));
@@ -960,10 +1006,10 @@ impl Engine {
     pub fn sample(&mut self, input: [f32; 2]) -> [f32; 2] {
         if self.playing {
             if let Some(rec) = &mut self.recorder {
-                rec.started |= self.beat + EPSILON >= rec.start;
+                rec.started |= self.beat + EPSILON >= 0.0;
                 if rec.started && rec.mode != RecordMode::Overdub {
                     let length = self.lanes[rec.track].length();
-                    if self.beat + EPSILON >= rec.start + length
+                    if self.beat + EPSILON >= length
                         || (rec.mode == RecordMode::Audio
                             && self.take.audio.len() == AUDIO_CAPACITY)
                     {

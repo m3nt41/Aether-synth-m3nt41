@@ -396,6 +396,95 @@ fn stop_commits_the_take_and_cuts_frozen_tails_without_altering_the_patch() {
 }
 
 #[test]
+fn recording_a_second_layer_restarts_count_in_and_stop_keeps_both_takes() {
+    let mut project = Project {
+        bpm: 120.0,
+        ..Project::default()
+    };
+    project.tracks[0].patch = dry();
+    project.tracks[1].patch = dry();
+    let mut engine = Engine::new(8000, &project);
+    engine.command(Command::Record {
+        track: 0,
+        mode: RecordMode::Notes,
+        count_in: 0,
+        grid: 0.0,
+    });
+    engine.command(Command::NoteOn {
+        note: 52,
+        id: 1,
+        velocity: 1.0,
+    });
+    advance(&mut engine, 1000);
+    engine.command(Command::NoteOff { id: 1 });
+    engine.command(Command::EndRecord);
+    assert_eq!(engine.notes(0).len(), 1);
+
+    engine.command(Command::Record {
+        track: 1,
+        mode: RecordMode::Notes,
+        count_in: 1,
+        grid: 0.0,
+    });
+    assert_eq!(engine.status().transport.beat, -4.0);
+    assert_eq!(engine.status().transport.count_in, 4.0);
+    assert!(advance(&mut engine, 500) > 0.01); // Audible count-in.
+    assert_eq!(engine.status().tracks[0].level, 0.0);
+    assert!(engine.recording_preview::<4>().iter().all(Option::is_none));
+    advance(&mut engine, 15_500);
+
+    engine.command(Command::NoteOn {
+        note: 60,
+        id: 2,
+        velocity: 0.75,
+    });
+    let before = engine.recording_preview::<4>()[0].unwrap();
+    advance(&mut engine, 1600);
+    let after = engine.recording_preview::<4>()[0].unwrap();
+    assert_eq!(before.track, 1);
+    assert!(before.beat < 1e-8);
+    assert!(after.duration > before.duration);
+    assert!(engine.notes(1).is_empty());
+    engine.command(Command::Play { enabled: false });
+
+    assert_eq!(engine.notes(0)[0].note, 52);
+    assert_eq!(engine.notes(1)[0].note, 60);
+    assert!((engine.notes(1)[0].duration - after.duration).abs() < 1e-8);
+    assert!(!engine.status().transport.playing);
+    assert!(engine.recording_preview::<4>().iter().all(Option::is_none));
+}
+
+#[test]
+fn an_empty_replacement_and_a_cancelled_count_in_keep_the_original_clip() {
+    let mut project = Project::default();
+    project.tracks[0].notes.push(NoteEvent {
+        note: 50,
+        track: 0,
+        beat: 0.0,
+        duration: 0.5,
+        velocity: 0.6,
+    });
+    let mut engine = Engine::new(8000, &project);
+    let record = |count_in| Command::Record {
+        track: 0,
+        mode: RecordMode::Notes,
+        count_in,
+        grid: 0.0,
+    };
+    engine.command(record(0));
+    advance(&mut engine, 300);
+    engine.command(Command::Play { enabled: false });
+    assert_eq!(engine.notes(0)[0].note, 50);
+    assert!(!engine.status().tracks[0].undo);
+
+    engine.command(record(1));
+    engine.command(record(1));
+    assert_eq!(engine.notes(0)[0].note, 50);
+    assert!(!engine.status().transport.playing);
+    assert!(engine.status().transport.recording.is_none());
+}
+
+#[test]
 fn count_in_audio_capture_and_undo() {
     let mut project = Project {
         bpm: 120.0,

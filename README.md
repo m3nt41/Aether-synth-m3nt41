@@ -2,9 +2,18 @@
 
 Sintetizador atmosférico y estación de loops de ocho pistas para Windows 11 x64. El motor Rust procesa audio en WASAPI mediante CPAL. La interfaz Tauri funciona con WebView2 y no necesita conexión para tocar, grabar, guardar o exportar.
 
+![AETHER SYNTH en Windows, con cinco capas de un proyecto de ejemplo en reproducción](docs/aether-synth-windows.jpg)
+
 La [wiki de uso](docs/wiki.md) explica los atajos, el diseño de sonidos y la grabación de loops.
 
 AETHER SYNTH se distribuye bajo la [licencia MIT](LICENSE).
+
+## Descargar para Windows
+
+- [Portable v0.1.0](https://github.com/m3nt41/Aether-synth-m3nt41/releases/download/v0.1.0/Aether-Synth-0.1.0-x64.exe). Descarga el `.exe` y ábrelo directamente.
+- [Instalador v0.1.0](https://github.com/m3nt41/Aether-synth-m3nt41/releases/download/v0.1.0/Aether-Synth-0.1.0-x64-setup.exe). Instala la app y crea un acceso en el menú Inicio.
+
+Ambas opciones necesitan [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section), normalmente incluido en Windows 11. Rust, Node.js y MSVC solo hacen falta para compilar el código. Los archivos de la v0.1.0 están sin firma digital y [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) puede mostrar un aviso de reputación.
 
 ## Tocar y grabar
 
@@ -12,7 +21,7 @@ AETHER SYNTH se distribuye bajo la [licencia MIT](LICENSE).
 - Escoge un preset y modifica sus osciladores, envolvente, modulación y efectos. El signo **+** guarda el sonido actual en la biblioteca local.
 - Selecciona una pista para escuchar y editar su instrumento. **Tocar en vivo** vuelve al instrumento de interpretación.
 - Ajusta los compases, la entrada y la rejilla. **Notas** reemplaza la toma de eventos y **Overdub** añade notas y movimientos de parámetros hasta pulsar **Finalizar**. **Audio** captura el instrumento en vivo y, si se activó la entrada en Audio / MIDI, también el dispositivo de captura predeterminado.
-- Una toma nueva de notas o audio dura un ciclo como máximo. Con el transporte en marcha, el audio se arma para el siguiente límite del loop tras la entrada. Las notas se arman para un límite de compás.
+- Si ya suena un loop, **Grabar** vuelve al inicio y hace la cuenta de entrada configurada. Desde **Tocar en vivo**, una toma nueva usa la primera capa libre. Las notas se dibujan mientras tocas y **Detener** guarda la toma y conserva las capas anteriores. Pasa la rueda sobre **BPM** para ajustar el tempo.
 - **Guardar** conserva el proyecto en JSON versionado. **Exportar WAV** renderiza la mezcla o una pista a 48 kHz, 24 bits estéreo, con la cola de efectos. El render desactiva Freeze para que la cola pueda terminar.
 
 ## Compilar en Windows
