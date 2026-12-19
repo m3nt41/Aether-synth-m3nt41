@@ -1,0 +1,37 @@
+# m3nt41 · AETHER SYNTH
+
+Sintetizador atmosférico y estación de loops de ocho pistas para Windows 11 x64. El motor Rust procesa audio en WASAPI mediante CPAL. La interfaz Tauri funciona con WebView2 y no necesita conexión para tocar, grabar, guardar o exportar.
+
+## Tocar y grabar
+
+- Toca con **A S D F G H J K L** y usa **W E T Y U O P** para los sostenidos. **Z / X** baja o sube la octava. **Espacio** activa el sustain. La asignación usa posiciones físicas y admite teclados españoles e ingleses.
+- Escoge un preset y modifica sus osciladores, envolvente, modulación y efectos. El signo **+** guarda el sonido actual en la biblioteca local.
+- Selecciona una pista para escuchar y editar su instrumento. **Tocar en vivo** vuelve al instrumento de interpretación.
+- Ajusta los compases, la entrada y la rejilla. **Notas** reemplaza la toma de eventos y **Overdub** añade notas y movimientos de parámetros hasta pulsar **Finalizar**. **Audio** captura el instrumento en vivo y, si se activó la entrada en Audio / MIDI, también el dispositivo de captura predeterminado.
+- Una toma nueva de notas o audio dura un ciclo como máximo. Con el transporte en marcha, el audio se arma para el siguiente límite del loop tras la entrada. Las notas se arman para un límite de compás.
+- **Guardar** conserva el proyecto en JSON versionado. **Exportar WAV** renderiza la mezcla o una pista a 48 kHz, 24 bits estéreo, con la cola de efectos. El render desactiva Freeze para que la cola pueda terminar.
+
+## Compilar en Windows
+
+Requisitos de desarrollo: Rust estable para `x86_64-pc-windows-msvc`, MSVC con Windows SDK, Node.js LTS compatible con Vite y WebView2 Runtime. Ejecuta estos comandos desde una Developer PowerShell con Rust disponible en el PATH.
+
+```powershell
+npm.cmd ci
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+npm.cmd run tauri -- build --bundles nsis
+```
+
+La primera compilación descarga dependencias de Cargo, npm y el empaquetador NSIS. El ejecutable portable y el instalador se generan en `target/release` y `target/release/bundle/nsis`. El instalador es sin conexión cuando Windows ya dispone de WebView2.
+
+## Verificación de audio
+
+```powershell
+cargo run --release --locked -p aether-engine --example soak -- 180
+Start-Process -FilePath .\target\release\aether-synth.exe -ArgumentList '--diagnose','.\wasapi.json' -Wait -PassThru -WindowStyle Hidden
+```
+
+El diagnóstico reproduce un acorde breve en la salida predeterminada y mide señal en el callback, latencia estimada, carga y bloques tardíos. Un bloque tardío indica retraso observado o tiempo de proceso por encima del presupuesto. CPAL no expone un contador universal de interrupciones físicas. La escucha en los altavoces o auriculares y la prueba de un controlador MIDI requieren ese hardware.
+
+El panel **Audio / MIDI** permite solicitar 44,1 o 48 kHz, otras tasas anunciadas y tamaños de búfer admitidos. La salida predeterminada suele ser la opción más compatible. La duración máxima de audio por pista es de 1.152.000 muestras estéreo, equivalente a 24 segundos a 48 kHz. La grabación por eventos admite hasta 2048 notas y 2048 cambios de automatización por pista.

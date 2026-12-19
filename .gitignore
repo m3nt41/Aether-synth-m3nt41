@@ -1,0 +1,8 @@
+/target/
+/node_modules/
+/dist/
+/src-tauri/gen/
+/.toolchain/
+/.npm-cache/
+*.wav
+*.aether.json

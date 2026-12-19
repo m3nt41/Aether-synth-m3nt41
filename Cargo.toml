@@ -1,0 +1,8 @@
+[workspace]
+members = ["crates/aether-engine", "src-tauri"]
+default-members = ["crates/aether-engine"]
+resolver = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
