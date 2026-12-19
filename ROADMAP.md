@@ -7,7 +7,7 @@ El código y la documentación del proyecto se publican bajo la [licencia MIT](L
 - [x] Ocho pistas, reloj por muestras, grabación, overdub, metrónomo, cuantización, mezcla y undo.
 - [x] Interfaz Tauri con controles, ADSR, osciloscopio, FFT y timeline derivados del motor.
 - [x] Shimmer, Freeze, FM, arpegio, automatización, loops de audio, MIDI, proyectos y WAV.
-- [x] Auditoría, compilación release y empaquetado NSIS de Windows x64. Los artefactos corresponden a la etiqueta `v0.1.0`.
+- [x] Auditoría, compilación release y empaquetado NSIS de Windows x64.
 
 ## Pruebas y auditoría
 
@@ -21,7 +21,9 @@ El código y la documentación del proyecto se publican bajo la [licencia MIT](L
 
 WebView2 y Node 24 estaban presentes. Se instaló Rust estable en `.toolchain` sin cambiar el PATH global, y MSVC x64 con Windows SDK desde el instalador oficial firmado de Microsoft. Tauri verificó los hashes de las herramientas descargadas de NSIS.
 
-Queda pendiente la evaluación auditiva de los presets y la prueba con un controlador MIDI o micrófono conectado.
+- [ ] Evaluar de oído los 15 presets de fábrica.
+- [ ] Probar la interpretación y el pedal con un controlador MIDI físico.
+- [ ] Verificar la captura de loops con un micrófono conectado.
 
 ## Seguimiento en Windows
 
@@ -63,3 +65,8 @@ Queda pendiente la evaluación auditiva de los presets y la prueba con un contro
 - Pasaron formato, Clippy, compilación TypeScript/Vite y 18 pruebas. Las nuevas regresiones verifican la interpretación sobre un loop sin modificar el clip y que iniciar una toma copia el instrumento en vivo únicamente a una capa libre.
 - En la ventana de Windows se probó **Ghost Signal** sobre un loop con una capa **Celestial Drift** seleccionada, se cambió el corte y se guardó una copia. El archivo conservó las notas, los presets y la automatización de las ocho capas. Se verificó que **Grabar** tomó el sonido de la capa ocupada, que **Tocar en vivo** devolvió el sonido en vivo con los loops en marcha y que la sexta capa recibió **Ghost Signal** al grabar explícitamente.
 - Se generaron el portable Release y el instalador NSIS x64. En Windows, el portable mantuvo 32 voces a 48 kHz en una prueba WASAPI de 20 s con 2001 callbacks, un máximo de 4,86 ms sobre 10 ms y cero bloques tardíos, pausas o errores del dispositivo.
+
+## Release v0.1.1
+
+- La [release para Windows x64](https://github.com/m3nt41/Aether-synth-m3nt41/releases/tag/v0.1.1) incluye el portable, el instalador NSIS y `SHA256SUMS.txt`.
+- Se verificaron los metadatos de versión de ambos archivos, se extrajo el ejecutable del NSIS y pasaron las 18 pruebas automatizadas. El portable y el ejecutable extraído mantuvieron 32 voces a 48 kHz en WASAPI, con máximos de 4,29 y 5,01 ms sobre un presupuesto de 10 ms. Ninguno registró bloques fuera de presupuesto, pausas ni errores del dispositivo.
