@@ -36,3 +36,9 @@ Queda pendiente la evaluación auditiva de los presets y la prueba con un contro
 - Las perillas modificadas muestran **↶**. Ese botón y el doble clic recuperan el valor del preset activo en esa perilla. Los proyectos guardan los valores de referencia por instrumento para conservar el reset al reabrirlos.
 - **Finalizar** guarda la toma y corta las notas y efectos en vivo mientras siguen los loops. **Detener** finaliza una toma activa, vuelve al inicio y corta la salida con un fundido de 5 ms. **PANIC** corta inmediatamente. La exportación WAV conserva el render de colas de efectos.
 - En la ventana de Windows se verificó que ambos gestos restauraron **Velocidad LFO** a 1,74 Hz en **Dream Sequence**. Con sustain durante una grabación, **Detener** dejó cero voces y guardó una nota. Hay doce pruebas automatizadas, incluidas las de finalización, Freeze y persistencia del valor de referencia.
+
+## Atajos y notas rápidas
+
+- **Espacio** alterna reproducir y detener. El pedal momentáneo usa **C** por defecto, y **Pedal** fija o suelta el sustain en pantalla. Los controles de texto conservan el uso normal de Espacio. En Windows se verificó que Espacio detiene el loop, apaga el pedal y conserva el clip.
+- Una pulsación en vivo conserva al menos 20 ms de ataque aunque la pulsación y la liberación lleguen en el mismo bloque de audio. Las tomas sin rejilla preservan esa duración mínima. Si se llena el registro con notas retenidas por el pedal, se recupera sitio de una nota anterior que ya soltó el intérprete.
+- Las pruebas reproducen pulsaciones breves con **Astral Glide** y **Ghost Signal** sobre un loop, además de verificar la entrada de nuevas teclas tras 128 notas retenidas. En la ventana de Windows se verificó una nota en vivo con **Ghost Signal** encima de un clip grabado.

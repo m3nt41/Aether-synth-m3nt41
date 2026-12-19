@@ -204,6 +204,11 @@ function App() {
         .then(syncLibrary).then(() => event('record', { track: focusTrack, mode, count_in: countIn, grid })).catch(tellError)
     } else { void event('record', { track: focusTrack, mode, count_in: countIn, grid }) }
   }
+  function toggleTransport() {
+    if (!data?.metrics.frames) return
+    if (transport?.playing) setInputReset(value => value + 1)
+    void event('toggle_playback')
+  }
   function submitBpm() {
     if (bpmDraft === null) return
     const bpm = Number(bpmDraft)
@@ -310,7 +315,7 @@ function App() {
     <section className="station panel">
       <div className="panel-head station-head"><h2>Loop station</h2>
         <div className="transport">
-          <button className={transport?.playing ? 'on' : 'play'} title="Reproducir desde el inicio" aria-label="Reproducir" aria-pressed={!!transport?.playing}
+          <button className={transport?.playing ? 'on' : 'play'} title="Reproducir desde el inicio · Espacio alterna reproducir y detener" aria-label="Reproducir" aria-pressed={!!transport?.playing}
             disabled={!data?.metrics.frames} onClick={() => void event('play', { enabled: true })}>▶</button>
           <button title="Detener, silenciar y volver al inicio" aria-label="Detener"
             disabled={!data?.metrics.frames} onClick={() => { setInputReset(value => value + 1); void event('play', { enabled: false }) }}>■</button>
@@ -372,7 +377,7 @@ function App() {
         <button disabled={editingClip} onClick={() => setDialog('clear')}>Vaciar</button>
       </div>
     </section>
-    <Keyboard send={event} locked={!!dialog || busy} inputReset={inputReset}/>
+    <Keyboard send={event} locked={!!dialog || busy} inputReset={inputReset} toggleTransport={toggleTransport}/>
 
     {dialog && <div className="overlay" onClick={event => { if (event.target === event.currentTarget && !busy) setDialog(null) }}>
       <section className="dialog panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) setDialog(null) }}>

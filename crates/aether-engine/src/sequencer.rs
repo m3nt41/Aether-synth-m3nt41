@@ -5,6 +5,7 @@ use serde::Serialize;
 use std::f32::consts::TAU;
 
 const EPSILON: f64 = 1e-9;
+const LIVE_MIN_GATE_MS: u32 = 20;
 const AUDIO_CAPACITY: usize = MAX_AUDIO_SECONDS * 48_000;
 
 struct Clip {
@@ -166,7 +167,7 @@ impl Lane {
             note_index: 0,
             auto_index: 0,
             cycle: -1,
-            synth: Synth::new(rate as f32, patch, 1103 * (index as u32 + 1)),
+            synth: Synth::new(rate as f32, patch, 1103 * (index as u32 + 1), 0),
             effects: Effects::new(rate as f32, patch),
         }
     }
@@ -358,7 +359,12 @@ impl Engine {
             lanes: std::array::from_fn(|i| Lane::new(rate, i, &project.tracks[i])),
             live,
             monitor_track: LIVE,
-            live_synth: Synth::new(rate as f32, live, 84917),
+            live_synth: Synth::new(
+                rate as f32,
+                live,
+                84917,
+                (rate * LIVE_MIN_GATE_MS).div_ceil(1000),
+            ),
             live_fx: Effects::new(rate as f32, live),
             live_cut: CutFade::default(),
             transport_cut: CutFade::default(),
@@ -483,7 +489,8 @@ impl Engine {
         };
         let Some(rec) = &self.recorder else { return };
         let length = self.lanes[rec.track].length();
-        let mut duration = (self.beat - note.start).clamp(0.005, length);
+        let minimum = (f64::from(self.bpm) * f64::from(LIVE_MIN_GATE_MS) / 60_000.0).max(0.005);
+        let mut duration = (self.beat - note.start).clamp(minimum, length);
         let mut beat = note.start.rem_euclid(length);
         if rec.grid > 0.0 {
             beat = ((beat / rec.grid).round() * rec.grid).rem_euclid(length);
@@ -602,6 +609,11 @@ impl Engine {
                     .as_ref()
                     .is_some_and(|r| r.started && r.mode != RecordMode::Audio)
                 {
+                    if self.held.iter().all(Option::is_some) {
+                        if let Some(retired) = self.held.iter().flatten().find(|note| !note.down) {
+                            self.record_note(retired.id);
+                        }
+                    }
                     if let Some(slot) = self.held.iter_mut().find(|x| x.is_none()) {
                         *slot = Some(HeldNote {
                             id,
@@ -724,6 +736,9 @@ impl Engine {
                     self.step = f64::from(self.bpm) / (60.0 * f64::from(self.rate));
                 }
             }
+            Command::TogglePlayback => self.command(Command::Play {
+                enabled: !self.playing,
+            }),
             Command::Play { enabled } => {
                 if enabled && !self.playing {
                     self.beat = 0.0;

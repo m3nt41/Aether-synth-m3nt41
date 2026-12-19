@@ -219,6 +219,97 @@ fn quantized_overdub_automation_undo_and_duplicate() {
 }
 
 #[test]
+fn quick_live_taps_sound_over_a_playing_loop_with_slow_presets() {
+    for preset in factory()
+        .into_iter()
+        .filter(|preset| ["Astral Glide", "Ghost Signal"].contains(&preset.name))
+    {
+        let mut project = Project {
+            live: preset.patch,
+            ..Project::default()
+        };
+        project.tracks[0].patch = dry();
+        project.tracks[0].notes.push(NoteEvent {
+            note: 48,
+            track: 0,
+            beat: 0.0,
+            duration: 2.0,
+            velocity: 0.8,
+        });
+        let mut live = Engine::new(8000, &project);
+        let mut backing = Engine::new(8000, &project);
+        live.command(Command::TogglePlayback);
+        backing.command(Command::TogglePlayback);
+        for id in 1..=4 {
+            live.command(Command::NoteOn {
+                note: 60 + id as u8,
+                id,
+                velocity: 1.0,
+            });
+            live.command(Command::NoteOff { id });
+            let mut difference = 0.0_f32;
+            for _ in 0..240 {
+                let played = live.sample([0.0; 2]);
+                let baseline = backing.sample([0.0; 2]);
+                difference = difference.max((played[0] - baseline[0]).abs());
+            }
+            assert!(difference > 0.0001, "{} tap {}", preset.name, id);
+        }
+        live.command(Command::TogglePlayback);
+        assert!(!live.status().transport.playing);
+        assert_eq!(live.status().transport.beat, 0.0);
+        live.command(Command::Record {
+            track: 0,
+            mode: RecordMode::Overdub,
+            count_in: 0,
+            grid: 0.0,
+        });
+        live.command(Command::NoteOn {
+            note: 64,
+            id: 10,
+            velocity: 1.0,
+        });
+        live.command(Command::NoteOff { id: 10 });
+        live.command(Command::EndRecord);
+        let recorded = live.notes(0).iter().find(|note| note.note == 64).unwrap();
+        let seconds = recorded.duration * 60.0 / f64::from(project.bpm);
+        assert!((seconds - 0.02).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn many_pedaled_notes_do_not_drop_the_newest_keys() {
+    let mut engine = Engine::new(
+        8000,
+        &Project {
+            live: dry(),
+            ..Project::default()
+        },
+    );
+    engine.command(Command::Sustain { down: true });
+    for id in 1..=128 {
+        engine.command(Command::NoteOn {
+            note: 40,
+            id,
+            velocity: 0.01,
+        });
+        engine.command(Command::NoteOff { id });
+    }
+    advance(&mut engine, 300);
+    engine.command(Command::NoteOn {
+        note: 84,
+        id: 129,
+        velocity: 1.0,
+    });
+    engine.command(Command::Sustain { down: false });
+    assert!(advance(&mut engine, 250) > 0.03);
+    assert_eq!(engine.status().voices, 1);
+    engine.command(Command::NoteOff { id: 129 });
+    advance(&mut engine, 250);
+    assert_eq!(engine.status().voices, 0);
+}
+
+#[test]
 fn finalizing_a_take_cuts_live_notes_and_leaves_the_transport_running() {
     let mut live = dry();
     live.set(Param::Release, 18.0);

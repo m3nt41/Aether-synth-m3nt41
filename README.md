@@ -6,7 +6,7 @@ La [wiki de uso](docs/wiki.md) explica los atajos, el diseño de sonidos y la gr
 
 ## Tocar y grabar
 
-- Toca con **A S D F G H J K L** y usa **W E T Y U O P** para los sostenidos. **Z / X** baja o sube la octava. **Espacio** activa el sustain. La asignación usa posiciones físicas y admite teclados españoles e ingleses.
+- Toca con **A S D F G H J K L** y usa **W E T Y U O P** para los sostenidos. **Z / X** baja o sube la octava. **Espacio** alterna reproducción y detención. Mantén **C** para usar el pedal de sustain. La asignación usa posiciones físicas y admite teclados españoles e ingleses.
 - Escoge un preset y modifica sus osciladores, envolvente, modulación y efectos. El signo **+** guarda el sonido actual en la biblioteca local.
 - Selecciona una pista para escuchar y editar su instrumento. **Tocar en vivo** vuelve al instrumento de interpretación.
 - Ajusta los compases, la entrada y la rejilla. **Notas** reemplaza la toma de eventos y **Overdub** añade notas y movimientos de parámetros hasta pulsar **Finalizar**. **Audio** captura el instrumento en vivo y, si se activó la entrada en Audio / MIDI, también el dispositivo de captura predeterminado.

@@ -171,6 +171,8 @@ struct Voice {
     age: u64,
     velocity: f32,
     gate: bool,
+    gate_samples: u32,
+    release_pending: bool,
     env: Envelope,
     a: [Osc; 4],
     b: [Osc; 4],
@@ -195,6 +197,8 @@ impl Voice {
             age: 0,
             velocity: 0.0,
             gate: false,
+            gate_samples: 0,
+            release_pending: false,
             env: Envelope::default(),
             a: std::array::from_fn(|i| Osc::new(seed.wrapping_mul(1637 + 139 * i as u32))),
             b: std::array::from_fn(|i| Osc::new(seed.wrapping_mul(3853 + 233 * i as u32))),
@@ -215,13 +219,17 @@ impl Voice {
     }
     fn release(&mut self, patch: &Patch, rate: f32) {
         self.gate = false;
+        self.gate_samples = 0;
+        self.release_pending = false;
         self.env.release(patch.get(P::Release), rate);
     }
-    fn start(&mut self, held: Held, age: u64, from: f32, retrigger: bool) {
+    fn start(&mut self, held: Held, age: u64, from: f32, retrigger: bool, gate_samples: u32) {
         self.id = held.id;
         self.age = age;
         self.velocity = held.velocity.sqrt();
         self.gate = true;
+        self.gate_samples = gate_samples;
+        self.release_pending = false;
         self.pitch = from;
         self.from = from;
         self.target = f32::from(held.note);
@@ -249,6 +257,7 @@ struct Held {
 
 pub(crate) struct Synth {
     rate: f32,
+    minimum_gate_samples: u32,
     voices: [Voice; MAX_VOICES],
     held: [Option<Held>; MAX_HELD],
     active_bits: u32,
@@ -273,9 +282,10 @@ pub(crate) struct Synth {
     pans: [[f32; 2]; 4],
 }
 impl Synth {
-    pub fn new(rate: f32, patch: Patch, seed: u32) -> Self {
+    pub fn new(rate: f32, patch: Patch, seed: u32, minimum_gate_samples: u32) -> Self {
         Self {
             rate,
+            minimum_gate_samples,
             voices: std::array::from_fn(|i| Voice::new(seed + i as u32 + 1)),
             held: [None; MAX_HELD],
             active_bits: 0,
@@ -338,6 +348,8 @@ impl Synth {
             }
             voice.env = Envelope::default();
             voice.gate = false;
+            voice.gate_samples = 0;
+            voice.release_pending = false;
             voice.last = [0.0; 2];
             self.active_bits &= !(1 << index);
         }
@@ -352,7 +364,23 @@ impl Synth {
             velocity: finite(velocity, 0.01, 1.0, 0.8),
             down: true,
         };
-        let Some(slot) = self.held.iter().position(Option::is_none) else {
+        let slot = if let Some(slot) = self.held.iter().position(Option::is_none) {
+            slot
+        } else if let Some((slot, retired)) = self
+            .held
+            .iter()
+            .enumerate()
+            .find_map(|(slot, note)| note.filter(|note| !note.down).map(|note| (slot, note)))
+        {
+            // Retire an older sustained note instead of dropping new input.
+            self.forget_held(slot);
+            for voice in &mut self.voices {
+                if voice.gate && voice.id == retired.id {
+                    voice.release(&self.patch, self.rate);
+                }
+            }
+            MAX_HELD - 1
+        } else {
             return;
         };
         let legato = self.held.iter().any(Option::is_some);
@@ -394,7 +422,7 @@ impl Synth {
             f32::from(held.note)
         };
         self.last_pitch = Some(f32::from(held.note));
-        voice.start(held, age, from, !connect);
+        voice.start(held, age, from, !connect, self.minimum_gate_samples);
         if !connect {
             self.residual_bits |= 1 << index;
         }
@@ -413,8 +441,7 @@ impl Synth {
             }
             return;
         }
-        self.held.copy_within(index + 1.., index);
-        self.held[MAX_HELD - 1] = None;
+        self.forget_held(index);
         if self.settings.mono && self.voices[0].id == id {
             let voice = &mut self.voices[0];
             if let Some(last) = self.held.iter().rev().flatten().next() {
@@ -424,7 +451,7 @@ impl Synth {
                     voice.pitch
                 };
                 let retrigger = !voice.env.active();
-                voice.start(*last, self.age, from, retrigger);
+                voice.start(*last, self.age, from, retrigger, self.minimum_gate_samples);
                 self.active_bits |= 1;
                 if retrigger {
                     self.residual_bits |= 1;
@@ -435,9 +462,17 @@ impl Synth {
         }
         for voice in &mut self.voices {
             if voice.gate && voice.id == id {
-                voice.release(&self.patch, self.rate);
+                if voice.gate_samples == 0 {
+                    voice.release(&self.patch, self.rate);
+                } else {
+                    voice.release_pending = true;
+                }
             }
         }
+    }
+    fn forget_held(&mut self, index: usize) {
+        self.held.copy_within(index + 1.., index);
+        self.held[MAX_HELD - 1] = None;
     }
     pub fn sustain(&mut self, down: bool) {
         self.sustained = down;
@@ -554,6 +589,13 @@ impl Synth {
                 continue;
             }
             let gain = voice.env.sample(p, rate) * voice.velocity * amp * 0.20;
+            // A short tap can arrive with its note-off in the same audio callback.
+            if voice.gate_samples != 0 {
+                voice.gate_samples -= 1;
+                if voice.gate_samples == 0 && voice.release_pending {
+                    voice.release(p, rate);
+                }
+            }
             if !voice.env.active() {
                 self.active_bits &= !bit;
                 voice.gate = false;

@@ -306,6 +306,7 @@ pub enum Command {
     Play {
         enabled: bool,
     },
+    TogglePlayback,
     Metronome {
         enabled: bool,
     },

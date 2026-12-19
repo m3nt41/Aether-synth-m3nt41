@@ -11,12 +11,16 @@
 | **A S D F G H J K L** | Toca notas. Las teclas blancas del teclado en pantalla muestran sus atajos. |
 | **W E T Y U O P** | Toca sostenidos. |
 | **Z / X** | Baja o sube una octava, respectivamente. Cada paso son doce semitonos. |
-| **Espacio** | Mantiene las notas mientras lo pulsas. **Sustain · Espacio** permite asignar otra tecla y **Pedal** alterna el sustain en pantalla. |
+| **Espacio** | Alterna entre reproducir y detener. Si estás grabando, al detener se guarda la toma. |
+| **C** | Mantiene las notas mientras pulsas la tecla. Suéltala para que las notas entren en su fase de salida. **Sustain · C** permite reasignar la tecla. |
+| **Pedal** | Fija el sustain en pantalla. Si el pedal está encendido, púlsalo para soltarlo. |
 | **Velocity, Escala, Tónica y Acordes** | Ajustan la intensidad, las notas disponibles y la interpretación en acordes. |
 | **Pitch** | Flexiona la afinación hasta dos semitonos arriba o abajo. |
 | **PANIC** | Silencia las voces y limpia las colas de efectos. |
 
 El teclado de pantalla funciona con el ratón. Si las teclas físicas escriben en un campo en vez de tocar, haz clic en un área libre de la ventana y vuelve a probar.
+
+El pedal retiene las notas después de soltar las teclas. **Sustain** en la envolvente ADSR ajusta el nivel de cada nota mientras se mantiene y se restablece con **↶** como las demás perillas. **Release** controla cuánto tarda el sonido en apagarse al soltar la nota o el pedal.
 
 ## Diseña un sonido
 

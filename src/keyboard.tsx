@@ -28,23 +28,25 @@ const scales = {
 type Scale = keyof typeof scales
 type Send = (kind: string, fields?: Record<string, unknown>) => Promise<void>
 
-export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boolean; inputReset: number }) {
+export function Keyboard({ send, locked, inputReset, toggleTransport }: {
+  send: Send; locked: boolean; inputReset: number; toggleTransport: () => void
+}) {
   const [octave, setOctave] = useState(4)
   const [velocity, setVelocity] = useState(.78)
   const [scale, setScale] = useState<Scale>('chromatic')
   const [root, setRoot] = useState(0)
   const [chord, setChord] = useState(false)
-  const [sustainKey, setSustainKey] = useState('Space')
+  const [sustainKey, setSustainKey] = useState('KeyC')
   const [learn, setLearn] = useState(false)
   const [sustain, setSustain] = useState(false)
   const [bend, setBend] = useState(0)
   const [active, setActive] = useState<number[]>([])
   const pressed = useRef(new Map<string, {id: number; note: number}[]>())
   const nextId = useRef(1)
-  const latch = useRef(false)
+  const pedalInputs = useRef({ key: false, latch: false })
   const base = (octave + 1) * 12
-  const controls = useRef({ octave, velocity, scale, root, chord, sustainKey, learn, locked, send })
-  controls.current = { octave, velocity, scale, root, chord, sustainKey, learn, locked, send }
+  const controls = useRef({ octave, velocity, scale, root, chord, sustainKey, learn, locked, send, toggleTransport })
+  controls.current = { octave, velocity, scale, root, chord, sustainKey, learn, locked, send, toggleTransport }
 
   function publish() { setActive([...pressed.current.values()].flat().map(hit => hit.note)) }
   function start(key: string, physical: number) {
@@ -73,17 +75,29 @@ export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boo
     pressed.current.delete(key)
     publish()
   }
-  function pedal(down: boolean) {
-    latch.current = down
+  function pedal(source: 'key' | 'latch', pressed: boolean) {
+    const inputs = pedalInputs.current
+    const wasDown = inputs.key || inputs.latch
+    inputs[source] = pressed
+    const down = inputs.key || inputs.latch
+    if (wasDown === down) return
     setSustain(down)
     void controls.current.send('sustain', { down })
+  }
+  function togglePedal() {
+    if (pedalInputs.current.key || pedalInputs.current.latch) {
+      pedal('key', false)
+      pedal('latch', false)
+    } else {
+      pedal('latch', true)
+    }
   }
   function clearInput() {
     pressed.current.clear()
     setActive([])
     setBend(0)
     setSustain(false)
-    latch.current = false
+    pedalInputs.current = { key: false, latch: false }
   }
   function release() {
     clearInput()
@@ -92,22 +106,34 @@ export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boo
   useEffect(() => {
     function down(event: KeyboardEvent) {
       const target = event.target
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
       const code = musicalCode(event)
       if (controls.current.learn) {
         event.preventDefault()
-        if (event.key !== 'Escape' && code) setSustainKey(code)
+        if (event.repeat) return
+        if (event.key !== 'Escape') {
+          if (!code || ['Space', 'KeyZ', 'KeyX'].includes(code)) return
+          pedal('key', false)
+          setSustainKey(code)
+        }
         setLearn(false)
         return
       }
-      if (target instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) ||
-        (target.tagName === 'BUTTON' && code === 'Space' && target.matches(':focus-visible')))) return
+      const editingText = target instanceof HTMLInputElement && !['range', 'checkbox'].includes(target.type)
+      if (editingText || (target instanceof HTMLElement && (/^(SELECT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable))) return
       if (controls.current.locked) return
+      if (code === 'Space') {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) controls.current.toggleTransport()
+        return
+      }
+      if (event.repeat) return
       if (code === 'KeyZ' || code === 'KeyX') {
         setOctave(value => Math.min(8, Math.max(0, value + (code === 'KeyX' ? 1 : -1))))
       } else if (code === controls.current.sustainKey) {
         event.preventDefault()
-        pedal(true)
+        pedal('key', true)
       } else {
         const note = byCode.get(code)
         if (note !== undefined) {
@@ -118,7 +144,7 @@ export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boo
     }
     function up(event: KeyboardEvent) {
       const code = musicalCode(event)
-      if (code === controls.current.sustainKey && latch.current) pedal(false)
+      if (code === controls.current.sustainKey) pedal('key', false)
       stop(code)
     }
     window.addEventListener('keydown', down, true)
@@ -144,7 +170,7 @@ export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boo
         <label>Escala <select value={scale} onChange={event => setScale(event.target.value as Scale)}><option value="chromatic">Cromática</option><option value="minor">Menor</option><option value="major">Mayor</option><option value="dorian">Dórica</option><option value="pentatonic">Pentatónica</option></select></label>
         <select aria-label="Tónica" value={root} onChange={event => setRoot(+event.target.value)}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{noteName(i + 60).slice(0, -1)}</option>)}</select>
         <button className={chord ? 'on' : ''} aria-pressed={chord} onClick={() => setChord(!chord)}>Acordes</button>
-        <button className={learn ? 'on' : ''} onClick={() => setLearn(true)} title="Configurar tecla de sustain">{learn ? 'Pulsa una tecla' : sustainKey === 'Space' ? 'Sustain · Espacio' : `Sustain · ${sustainKey}`}</button>
+        <button className={learn ? 'on' : ''} onClick={() => setLearn(!learn)} title="Cambiar la tecla del pedal. Espacio controla el transporte.">{learn ? 'Pulsa una tecla' : `Sustain · ${sustainKey.replace(/^Key/, '')}`}</button>
       </div>
     </div>
     <div className="keybed">
@@ -154,7 +180,7 @@ export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boo
           setBend(semitones)
           void send('bend', { semitones })
         }} onPointerUp={() => { setBend(0); void send('bend', { semitones: 0 }) }} onPointerCancel={() => { setBend(0); void send('bend', { semitones: 0 }) }}/></label>
-        <button className={sustain ? 'on' : ''} onClick={() => pedal(!sustain)} aria-pressed={sustain}>Pedal</button>
+        <button className={sustain ? 'on' : ''} onClick={togglePedal} aria-pressed={sustain} title={sustain ? 'Soltar el pedal de sustain' : 'Fijar el pedal de sustain'}>Pedal</button>
       </div>
       <div className="keys">
         {keys.map(offset => {
@@ -168,8 +194,8 @@ export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boo
             style={{ left: `${left}%`, width: `${100 * (white ? 1 : .62) / whiteKeys.length}%` }}
             onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); start(code, offset) }}
             onLostPointerCapture={() => stop(code)} onPointerUp={() => stop(code)} onPointerCancel={() => stop(code)}
-            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); start(code, offset) } }}
-            onKeyUp={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); stop(code) } }}>
+            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); start(code, offset) } }}
+            onKeyUp={event => { if (event.key === 'Enter') { event.preventDefault(); stop(code) } }}>
               {label && <kbd>{label}</kbd>}{offset % 12 === 0 && <small>{noteName(base + offset)}</small>}
             </button>
         })}
