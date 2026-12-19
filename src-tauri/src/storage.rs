@@ -1,5 +1,5 @@
 use crate::audio::{self, Audio, Settings, Telemetry};
-use aether_engine::model::{Command, Patch, Project, LIVE, TRACKS};
+use aether_engine::model::{Command, Patch, Project, RecordMode, LIVE, TRACKS};
 use aether_engine::{export_wav, presets};
 use midir::{MidiInput, MidiInputConnection};
 use rtrb::Producer;
@@ -103,6 +103,12 @@ struct Library {
 fn event(event: Command, state: State<'_, Desktop>) -> Result<()> {
     let mut names = match event {
         Command::Duplicate { from, to } if from < TRACKS && to < TRACKS => Some(state.names()?),
+        Command::Patch { track, .. } | Command::Param { track, .. } if track != LIVE => {
+            return Err("Selecciona Grabar para editar el sonido de una toma".into());
+        }
+        Command::Record { .. } | Command::RecordMonitored { .. } => {
+            return Err("Usa Grabar para iniciar una toma".into());
+        }
         _ => None,
     };
     state.audio()?.send(event)?;
@@ -134,27 +140,41 @@ fn library(state: State<'_, Desktop>) -> Result<Library> {
 
 #[tauri::command]
 fn select_preset(
-    track: usize,
     name: String,
     patch: Patch,
     preset_base: Patch,
     state: State<'_, Desktop>,
 ) -> Result<()> {
-    if track > LIVE {
+    let mut names = state.names()?;
+    state.audio()?.send(Command::Patch { track: LIVE, patch })?;
+    names.live_preset = name.chars().take(80).collect();
+    names.live_preset_base = Some(preset_base.sanitized());
+    Ok(())
+}
+
+#[tauri::command]
+async fn record_take(
+    track: usize,
+    mode: RecordMode,
+    count_in: u8,
+    grid: f64,
+    app: tauri::AppHandle,
+) -> Result<()> {
+    if track >= TRACKS {
         return Err("Pista inválida".into());
     }
-    let mut names = state.names()?;
-    state.audio()?.send(Command::Patch { track, patch })?;
-    let name: String = name.chars().take(80).collect();
-    let base = Some(preset_base.sanitized());
-    if track == LIVE {
-        names.live_preset = name;
-        names.live_preset_base = base;
-    } else {
-        names.tracks[track].preset = name;
-        names.tracks[track].preset_base = base;
-    }
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Desktop>();
+        let _guard = state.files.lock().map_err(message)?;
+        let mut names = state.names()?;
+        if state.audio()?.record(track, mode, count_in, grid)? {
+            names.tracks[track].preset = names.live_preset.clone();
+            names.tracks[track].preset_base = names.live_preset_base;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(message)?
 }
 
 #[tauri::command]
@@ -435,6 +455,7 @@ pub fn run() {
             telemetry,
             library,
             select_preset,
+            record_take,
             save_preset,
             name_track,
             save_project,
@@ -453,6 +474,32 @@ pub fn run() {
 mod tests {
     use super::*;
     use aether_engine::model::{NoteEvent, Param};
+
+    #[test]
+    fn arming_a_take_copies_the_live_sound_only_into_an_empty_layer() {
+        let mut project = Project::default();
+        project.live.set(Param::Fm, 2.0);
+        project.tracks[0].patch.set(Param::Fm, 0.5);
+        project.tracks[0].notes.push(NoteEvent {
+            note: 52,
+            track: 0,
+            beat: 0.0,
+            duration: 1.0,
+            velocity: 0.8,
+        });
+        let audio = Audio::offline(project.clone(), "Prueba offline".into()).unwrap();
+
+        assert!(!audio.record(0, RecordMode::Notes, 0, 0.0).unwrap());
+        assert!(!audio.record(1, RecordMode::Notes, 0, 0.0).unwrap());
+        audio.send(Command::EndRecord).unwrap();
+        assert!(audio.record(1, RecordMode::Notes, 0, 0.0).unwrap());
+        audio.send(Command::EndRecord).unwrap();
+
+        let result = audio.snapshot(&project).unwrap();
+        assert_eq!(result.tracks[0].patch.get(Param::Fm), 0.5);
+        assert_eq!(result.tracks[0].notes[0].note, 52);
+        assert_eq!(result.tracks[1].patch.get(Param::Fm), 2.0);
+    }
 
     #[test]
     fn midi_dispatches_velocity_zero_pedal_and_pitch_bend() {

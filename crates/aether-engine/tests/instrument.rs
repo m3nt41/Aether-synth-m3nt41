@@ -396,6 +396,75 @@ fn stop_commits_the_take_and_cuts_frozen_tails_without_altering_the_patch() {
 }
 
 #[test]
+fn audition_over_a_loop_and_stale_controls_leave_the_take_untouched() {
+    let mut project = Project {
+        bpm: 120.0,
+        ..Project::default()
+    };
+    project.tracks[0].patch = dry();
+    project.tracks[0].patch.set(Param::Cutoff, 800.0);
+    project.tracks[0].notes.push(NoteEvent {
+        note: 48,
+        track: 0,
+        beat: 0.0,
+        duration: 1.0,
+        velocity: 0.8,
+    });
+    let mut engine = Engine::new(8000, &project);
+    engine.command(Command::Play { enabled: true });
+    let mut audition = dry();
+    audition.wave_a = Wave::Triangle;
+    engine.command(Command::Patch {
+        track: LIVE,
+        patch: audition,
+    });
+    engine.command(Command::Param {
+        track: LIVE,
+        param: Param::Cutoff,
+        value: 2000.0,
+    });
+    engine.command(Command::NoteOn {
+        note: 72,
+        id: 7,
+        velocity: 1.0,
+    });
+    assert!(advance(&mut engine, 512) > 0.02);
+    engine.command(Command::NoteOff { id: 7 });
+    let automate = Command::RecordParam {
+        track: 0,
+        param: Param::Cutoff,
+        value: 1600.0,
+    };
+    engine.command(automate);
+    assert_eq!(engine.status().tracks[0].patch.get(Param::Cutoff), 800.0);
+    assert_eq!(engine.notes(0).len(), 1);
+    assert!(engine.automation(0).is_empty());
+
+    engine.command(Command::RecordMonitored {
+        track: 0,
+        mode: RecordMode::Overdub,
+        count_in: 1,
+        grid: 0.0,
+    });
+    engine.command(automate);
+    assert_eq!(engine.status().tracks[0].patch.get(Param::Cutoff), 800.0);
+    advance(&mut engine, 16_001);
+    engine.command(automate);
+    engine.command(Command::EndRecord);
+    engine.command(Command::RecordParam {
+        track: 0,
+        param: Param::Cutoff,
+        value: 3200.0,
+    });
+
+    assert!(engine.status().transport.playing);
+    assert_eq!(engine.notes(0)[0].note, 48);
+    assert_eq!(engine.automation(0).len(), 1);
+    assert_eq!(engine.automation(0)[0].value, 1600.0);
+    assert_eq!(engine.status().live.get(Param::Cutoff), 2000.0);
+}
+
+#[test]
 fn recording_a_second_layer_restarts_count_in_and_stop_keeps_both_takes() {
     let mut project = Project {
         bpm: 120.0,

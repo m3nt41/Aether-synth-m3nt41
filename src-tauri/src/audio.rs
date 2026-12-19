@@ -1,4 +1,4 @@
-use aether_engine::model::{AudioClip, Command, NoteEvent, Project, TRACKS};
+use aether_engine::model::{AudioClip, Command, NoteEvent, Project, RecordMode, TRACKS};
 use aether_engine::{Engine, Status};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, SampleFormat, SampleRate, SizedSample, StreamConfig};
@@ -57,11 +57,18 @@ pub struct Telemetry {
 #[allow(clippy::large_enum_variant)]
 enum Input {
     Event(Command),
+    Record {
+        track: usize,
+        mode: RecordMode,
+        count_in: u8,
+        grid: f64,
+    },
     Snapshot(Box<Project>),
     Load(Box<Engine>),
 }
 
 enum Reply {
+    Recording { copied_instrument: bool },
     Snapshot(Box<Project>),
     Loaded(Box<Engine>),
     Busy(Box<Project>),
@@ -109,6 +116,36 @@ impl Work {
             };
             match command {
                 Input::Event(event) => self.engine.command(event),
+                Input::Record {
+                    track,
+                    mode,
+                    count_in,
+                    grid,
+                } => {
+                    let status = self.engine.status();
+                    let lane = status.tracks[track];
+                    let mut copied_instrument = false;
+                    if status.transport.recording.is_none() && !status.transport.copying {
+                        self.engine.command(Command::RecordMonitored {
+                            track,
+                            mode,
+                            count_in,
+                            grid,
+                        });
+                        if mode != RecordMode::Audio
+                            && lane.notes == 0
+                            && lane.automation == 0
+                            && lane.audio_frames == 0
+                        {
+                            self.engine.command(Command::Patch {
+                                track,
+                                patch: status.live,
+                            });
+                            copied_instrument = true;
+                        }
+                    }
+                    self.ready = Some(Reply::Recording { copied_instrument });
+                }
                 Input::Load(mut engine) => {
                     std::mem::swap(&mut self.engine, &mut engine);
                     self.ready = Some(Reply::Loaded(engine));
@@ -424,6 +461,19 @@ impl Audio {
         self.request(Input::Event(event))
     }
 
+    pub fn record(&self, track: usize, mode: RecordMode, count_in: u8, grid: f64) -> Result<bool> {
+        self.request(Input::Record {
+            track,
+            mode,
+            count_in,
+            grid,
+        })?;
+        match self.reply()? {
+            Reply::Recording { copied_instrument } => Ok(copied_instrument),
+            _ => Err("Respuesta de dispositivo inesperada".into()),
+        }
+    }
+
     fn request(&self, event: Input) -> Result<()> {
         self.command
             .lock()
@@ -481,7 +531,7 @@ impl Audio {
             Reply::Busy(_scratch) => {
                 Err("Finaliza la grabación o espera a que termine la duplicación".into())
             }
-            Reply::Loaded(_) => Err("Respuesta de dispositivo inesperada".into()),
+            _ => Err("Respuesta de dispositivo inesperada".into()),
         }
     }
 

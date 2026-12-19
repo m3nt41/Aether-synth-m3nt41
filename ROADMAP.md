@@ -55,3 +55,11 @@ Queda pendiente la evaluación auditiva de los presets y la prueba con un contro
 - Pasaron formato, Clippy, 16 pruebas de Rust y la compilación TypeScript/Vite. La [wiki](docs/wiki.md) recoge el nuevo flujo.
 - Se generaron el ejecutable Release y el instalador NSIS de Windows x64. El portable abrió y reprodujo un proyecto de cinco capas. El diagnóstico de 20 s a 48 kHz alcanzó 32 voces, con 2001 callbacks, un máximo de 4,42 ms de procesamiento sobre 10 ms y cero bloques fuera de presupuesto, pausas entre callbacks o errores del dispositivo.
 - El README usa la captura original en PNG de 1917 × 1018 píxeles aportada por el usuario.
+
+## Interpretación en vivo y protección de tomas
+
+- Seleccionar una capa indica el destino de **Grabar**. Durante la reproducción, el teclado, los presets y las perillas usan el instrumento en vivo. La capa conserva su preset, sus notas y su automatización.
+- Una grabación de notas en una capa libre adopta el sonido en vivo. En una capa ocupada, **Grabar** usa el sonido de esa capa. El motor ignora los cambios de automatización que lleguen durante la cuenta, después de finalizar o para una capa distinta. **Tocar en vivo** finaliza la toma y permite seguir tocando sobre los loops.
+- Pasaron formato, Clippy, compilación TypeScript/Vite y 18 pruebas. Las nuevas regresiones verifican la interpretación sobre un loop sin modificar el clip y que iniciar una toma copia el instrumento en vivo únicamente a una capa libre.
+- En la ventana de Windows se probó **Ghost Signal** sobre un loop con una capa **Celestial Drift** seleccionada, se cambió el corte y se guardó una copia. El archivo conservó las notas, los presets y la automatización de las ocho capas. Se verificó que **Grabar** tomó el sonido de la capa ocupada, que **Tocar en vivo** devolvió el sonido en vivo con los loops en marcha y que la sexta capa recibió **Ghost Signal** al grabar explícitamente.
+- Se generaron el portable Release y el instalador NSIS x64. En Windows, el portable mantuvo 32 voces a 48 kHz en una prueba WASAPI de 20 s con 2001 callbacks, un máximo de 4,86 ms sobre 10 ms y cero bloques tardíos, pausas o errores del dispositivo.

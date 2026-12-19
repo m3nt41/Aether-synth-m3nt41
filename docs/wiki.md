@@ -32,13 +32,15 @@ El pedal retiene las notas después de soltar las teclas. **Sustain** en la envo
 
 ## Graba y mezcla loops
 
-1. Selecciona una de las ocho capas y configura su número de compases. Desde **Tocar en vivo**, **Grabar** usa la primera capa libre. Para rehacer una capa existente, selecciónala explícitamente.
+1. Selecciona una de las ocho capas y configura su número de compases. La selección indica el destino de **Grabar**. Mientras suenan los loops, puedes tocar y probar presets y perillas en el **Instrumento en vivo**. Las capas grabadas conservan sus notas, automatización y sonido.
 2. Ajusta **BPM**, el **Metrónomo** y la cuenta de **Entrada**. Puedes escribir el BPM o usar la rueda del ratón encima del control.
 3. Elige un modo. **Notas** sustituye la toma de eventos cuando grabas notas nuevas. **Overdub** añade notas y movimientos de parámetros. **Audio** captura el instrumento en vivo y, si habilitas la entrada en **Audio / MIDI**, también la captura predeterminada de Windows.
 4. Elige **Libre** o una rejilla de **1/16**, **1/8** o **1/4**, y pulsa **Grabar**. Si ya suena un loop, vuelve al inicio y entra tras la cuenta configurada. La capa muestra en rosa las notas que vas tocando, incluidas las que mantienes pulsadas. En **Audio** muestra cuánto del clip se ha capturado. **Notas** y **Audio** terminan al completar el ciclo como máximo. En **Overdub**, pulsa **Finalizar**.
 5. Usa **M** para silenciar una pista, **S** para escucharla en solo y sus deslizadores para ajustar volumen y panorama. **Deshacer toma** recupera la toma anterior.
 
 La captura permite hasta 24 segundos por pista a 48 kHz. Los clips de audio cambian su velocidad al variar el BPM. Las notas grabadas conservan su afinación.
+
+Al grabar **Notas** u **Overdub** en una capa libre, la toma adopta el instrumento que estabas tocando en vivo. Si eliges una capa con contenido, la toma usa el sonido de esa capa. Los movimientos de perillas se registran como automatización cuando ya empezó la toma. Pulsa **Tocar en vivo** durante una grabación para finalizarla y seguir tocando sobre los loops. Si vuelves a pulsar **Grabar** sin una capa seleccionada, se usa la primera libre.
 
 | Botón | Qué ocurre |
 | --- | --- |

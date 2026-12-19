@@ -294,6 +294,11 @@ pub enum Command {
         param: Param,
         value: f32,
     },
+    RecordParam {
+        track: usize,
+        param: Param,
+        value: f32,
+    },
     Master {
         volume: f32,
     },
@@ -322,6 +327,12 @@ pub enum Command {
         bars: u8,
     },
     Record {
+        track: usize,
+        mode: RecordMode,
+        count_in: u8,
+        grid: f64,
+    },
+    RecordMonitored {
         track: usize,
         mode: RecordMode,
         count_in: u8,

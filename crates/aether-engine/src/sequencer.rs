@@ -282,6 +282,7 @@ struct Recorder {
     mode: RecordMode,
     grid: f64,
     started: bool,
+    return_to_live: bool,
 }
 
 #[derive(Default)]
@@ -551,6 +552,9 @@ impl Engine {
         let Some(rec) = self.recorder.take() else {
             return;
         };
+        if rec.return_to_live {
+            self.monitor(LIVE);
+        }
         if !rec.started {
             return;
         }
@@ -722,6 +726,21 @@ impl Engine {
                 }
             }
             Command::Monitor { track } if track <= LIVE => self.monitor(track),
+            Command::RecordParam {
+                track,
+                param,
+                value,
+            } => {
+                if self.recorder.as_ref().is_some_and(|rec| {
+                    rec.started && rec.track == track && rec.mode != RecordMode::Audio
+                }) {
+                    self.command(Command::Param {
+                        track,
+                        param,
+                        value,
+                    });
+                }
+            }
             Command::Param {
                 track,
                 param,
@@ -826,6 +845,12 @@ impl Engine {
                 mode,
                 count_in,
                 grid,
+            }
+            | Command::RecordMonitored {
+                track,
+                mode,
+                count_in,
+                grid,
             } if track < TRACKS && self.copy_audio.is_none() => {
                 if self.recorder.is_some() {
                     self.command(Command::EndRecord);
@@ -842,6 +867,10 @@ impl Engine {
                 self.take.audio_bpm = self.bpm;
                 self.held.fill(None);
                 self.record_full = false;
+                let return_to_live = matches!(command, Command::RecordMonitored { .. });
+                if return_to_live && mode != RecordMode::Audio {
+                    self.monitor(track);
+                }
                 self.recorder = Some(Recorder {
                     track,
                     mode,
@@ -851,6 +880,7 @@ impl Engine {
                         0.0
                     },
                     started: count == 0.0,
+                    return_to_live,
                 });
             }
             Command::EndRecord => {

@@ -15,9 +15,10 @@ const tabs = ['Síntesis', 'Modulación', 'Efectos'] as const
 const meterColor = ['#b194f3', '#7dbad8', '#dc92cb', '#91b9f3', '#a6b3ed', '#baa4ef', '#80d1cd', '#e0a5a0']
 type Tab = typeof tabs[number]
 type Dialog = 'audio' | 'preset' | 'export' | 'rename' | 'clear' | 'duplicate' | null
+type RecordExit = 'finish' | 'stop' | 'panic'
 
-function Knob({ param, value, presetValue, onChange }: {
-  param: Param; value: number; presetValue?: number; onChange: (value: number) => void
+function Knob({ param, value, presetValue, disabled, onChange }: {
+  param: Param; value: number; presetValue?: number; disabled: boolean; onChange: (value: number) => void
 }) {
   const { logarithmic: log, min, max, step, label, unit } = param
   const drag = useRef<{ y: number; normalized: number } | null>(null)
@@ -26,16 +27,16 @@ function Knob({ param, value, presetValue, onChange }: {
   const angle = -136 + 272 * percent
   const formatted = value.toLocaleString('es-ES', { maximumFractionDigits: unit === 'Hz' && value >= 20 ? 0 : 2 })
   const changed = presetValue !== undefined && Math.abs(value - presetValue) > .000001
-  function reset() { if (changed && presetValue !== undefined) onChange(presetValue) }
+  function reset() { if (!disabled && changed && presetValue !== undefined) onChange(presetValue) }
   return <div className="knob" style={{ '--sweep': `${272 * percent}deg` } as CSSProperties}>
-    <button type="button" className="knob-reset" aria-label={`Restablecer ${label}`} title="Restablecer al valor del preset" disabled={!changed} onClick={reset}>↶</button>
+    <button type="button" className="knob-reset" aria-label={`Restablecer ${label}`} title="Restablecer al valor del preset" disabled={disabled || !changed} onClick={reset}>↶</button>
     <span className="knob-dial" title="Arrastra para ajustar · doble clic para restablecer" onDoubleClick={reset} onPointerDown={event => {
-      if (event.button !== 0) return
+      if (disabled || event.button !== 0) return
       event.preventDefault()
       event.currentTarget.setPointerCapture(event.pointerId)
       drag.current = { y: event.clientY, normalized: percent }
     }} onPointerMove={event => {
-      if (!drag.current) return
+      if (disabled || !drag.current) return
       const speed = event.shiftKey ? 650 : 135
       const next = Math.min(1, Math.max(0, drag.current.normalized + (drag.current.y - event.clientY) / speed))
       const raw = log ? min * Math.pow(max / min, next) : min + next * (max - min)
@@ -43,7 +44,7 @@ function Knob({ param, value, presetValue, onChange }: {
     }} onLostPointerCapture={() => { drag.current = null }}><i style={{ transform: `rotate(${angle}deg)` }} /></span>
     <span>{label}</span>
     <output>{formatted}{unit}</output>
-    <input type="range" aria-label={label} aria-valuetext={`${formatted}${unit}`} min={log ? 0 : min} max={log ? 1000 : max}
+    <input type="range" disabled={disabled} aria-label={label} aria-valuetext={`${formatted}${unit}`} min={log ? 0 : min} max={log ? 1000 : max}
       step={log ? 1 : step} value={log ? 1000 * percent : value}
       onChange={event => {
         const position = +event.target.value
@@ -52,8 +53,8 @@ function Knob({ param, value, presetValue, onChange }: {
   </div>
 }
 
-function Switch({ children, on, toggle }: { children: ReactNode; on: boolean; toggle: () => void }) {
-  return <button type="button" className={`switch ${on ? 'on' : ''}`} aria-pressed={on} onClick={toggle}>{children}</button>
+function Switch({ children, on, disabled, toggle }: { children: ReactNode; on: boolean; disabled?: boolean; toggle: () => void }) {
+  return <button type="button" className={`switch ${on ? 'on' : ''}`} aria-pressed={on} disabled={disabled} onClick={toggle}>{children}</button>
 }
 
 function Tempo({ bpm, disabled, onChange }: { bpm: number; disabled: boolean; onChange: (bpm: number) => void }) {
@@ -143,10 +144,11 @@ function App() {
   const [barsOut, setBarsOut] = useState(4)
   const [stem, setStem] = useState<number | null>(null)
   const [destination, setDestination] = useState(0)
-  const [draft, setDraft] = useState<{ track: number; patch: Patch; presetBase?: Patch } | null>(null)
+  const [draft, setDraft] = useState<{ track: number; patch: Patch; presetBase?: Patch; name?: string } | null>(null)
   const [inputReset, setInputReset] = useState(0)
+  const [arming, setArming] = useState(false)
   const draftTimeout = useRef<number>(0)
-  const recordRequest = useRef<{ cancelled: boolean } | null>(null)
+  const recordRequest = useRef<{ exit?: RecordExit } | null>(null)
 
   const syncLibrary = useCallback(async () => setLibrary(await invoke<Library>('library')), [])
   const tellError = useCallback((error: unknown) => { setError(String(error)); setMessage('') }, [])
@@ -173,50 +175,53 @@ function App() {
     return () => { alive = false; window.clearTimeout(timeout); window.clearTimeout(draftTimeout.current) }
   }, [syncLibrary, tellError])
 
-  useEffect(() => { void event('monitor', { track: selection }) }, [event, selection])
   const status = data?.status
   const transport = status?.transport
-  const layer = selection < LIVE ? status?.tracks[selection] : undefined
-  const observed = selection === LIVE ? status?.live : layer?.patch
-  const patch = draft?.track === selection ? draft.patch : observed
-  const selectedName = selection === LIVE ? library?.live_preset : library?.track_presets[selection]
+  const recording = transport?.recording != null
+  const soundTrack = transport?.record_mode === 'audio' ? LIVE : transport?.recording ?? LIVE
+  const observed = soundTrack === LIVE ? status?.live : status?.tracks[soundTrack]?.patch
+  const soundDraft = draft?.track === soundTrack ? draft : undefined
+  const patch = soundDraft?.patch ?? observed
+  const selectedName = soundDraft?.name ?? (soundTrack === LIVE ? library?.live_preset : library?.track_presets[soundTrack])
   const activePreset = [...(library?.factory ?? []), ...(library?.custom ?? [])].find(item => item.name === selectedName)
-  const presetBase = (draft?.track === selection ? draft.presetBase : undefined)
-    ?? (selection === LIVE ? library?.live_preset_base : library?.track_preset_bases[selection])
+  const presetBase = soundDraft?.presetBase
+    ?? (soundTrack === LIVE ? library?.live_preset_base : library?.track_preset_bases[soundTrack])
     ?? activePreset?.patch
-  const recording = transport?.recording !== null && transport?.recording !== undefined
-  const editingClip = recording || !!transport?.copying
+  const patchLocked = arming || soundTrack !== LIVE
+  const paramsLocked = arming || (soundTrack !== LIVE && (transport?.count_in ?? 0) > 0)
+  const editingClip = arming || recording || !!transport?.copying
   const trackNames = library?.track_names ?? []
   const focusTrack = selection < LIVE ? selection : 0
   const recordTrack = selection < LIVE ? selection :
     (status?.tracks.findIndex(track => !track.notes && !track.audio_frames && !track.automation) ?? -1)
 
-  function optimistic(patch: Patch, presetBase?: Patch) {
+  function optimistic(patch: Patch, presetBase?: Patch, name = selectedName) {
     window.clearTimeout(draftTimeout.current)
-    setDraft({ track: selection, patch, presetBase })
+    setDraft({ track: soundTrack, patch, presetBase, name })
     draftTimeout.current = window.setTimeout(() => setDraft(null), 225)
   }
   function changeParam(index: number, value: number) {
-    if (!patch) return
+    if (!patch || paramsLocked) return
     const values = patch.values.slice()
     values[index] = value
     optimistic({ ...patch, values }, presetBase)
-    void event('param', { track: selection, param: parameters[index].key, value })
+    void event(soundTrack === LIVE ? 'param' : 'record_param', { track: soundTrack, param: parameters[index].key, value })
   }
   function changePatch<K extends keyof Patch>(key: K, value: Patch[K]) {
-    if (!patch) return
+    if (!patch || patchLocked) return
     const next = { ...patch, [key]: value }
     optimistic(next, presetBase)
-    void event('patch', { track: selection, patch: next })
+    void event('patch', { track: LIVE, patch: next })
   }
   function controls(indices: number[]) {
     if (!patch) return null
-    return <div className="knobs">{indices.map(i => <Knob key={i} param={parameters[i]} value={patch.values[i]} presetValue={presetBase?.values[i]} onChange={value => changeParam(i, value)}/>)}</div>
+    return <div className="knobs">{indices.map(i => <Knob key={i} param={parameters[i]} value={patch.values[i]} presetValue={presetBase?.values[i]} disabled={paramsLocked} onChange={value => changeParam(i, value)}/>)}</div>
   }
   async function selectPreset(preset: Preset) {
+    if (patchLocked) return
     try {
-      optimistic(preset.patch, preset.patch)
-      await invoke('select_preset', { track: selection, name: preset.name, patch: preset.patch, presetBase: preset.patch })
+      optimistic(preset.patch, preset.patch, preset.name)
+      await invoke('select_preset', { name: preset.name, patch: preset.patch, presetBase: preset.patch })
       await syncLibrary()
     } catch (error) { tellError(error) }
   }
@@ -256,37 +261,38 @@ function App() {
     void event('mix', { track: index, volume, pan, mute, solo })
   }
   async function startRecord() {
-    if (recordRequest.current) {
-      cancelRecordRequest()
-      setInputReset(value => value + 1)
-      await event('end_record')
-      return
-    }
-    if (recording) {
-      setInputReset(value => value + 1)
-      await event('end_record')
+    if (recordRequest.current || recording) {
+      exitRecording('finish')
       return
     }
     if (recordTrack < 0) { tellError('Selecciona una capa para grabar. Las ocho capas ya tienen contenido.'); return }
-    const request = { cancelled: false }
+    const request: { exit?: RecordExit } = {}
     recordRequest.current = request
+    setArming(true)
     try {
-      const copyInstrument = selection === LIVE && patch && mode !== 'audio'
-      if (copyInstrument) {
-        await invoke('select_preset', { track: recordTrack, name: selectedName ?? 'Personalizado', patch, presetBase: presetBase ?? patch })
-        void syncLibrary().catch(tellError)
-      }
-      if (request.cancelled) return
       if (transport?.playing) setInputReset(value => value + 1)
-      await send('record', { track: recordTrack, mode, count_in: countIn, grid })
-    } catch (error) { tellError(error) } finally { recordRequest.current = null }
+      await invoke('record_take', { track: recordTrack, mode, countIn, grid })
+      if (request.exit) await sendRecordExit(request.exit)
+      await syncLibrary()
+    } catch (error) { tellError(error) } finally { recordRequest.current = null; setArming(false) }
   }
-  function cancelRecordRequest() {
-    if (recordRequest.current) recordRequest.current.cancelled = true
+  function sendRecordExit(exit: RecordExit) {
+    if (exit === 'stop') return event('play', { enabled: false })
+    return event(exit === 'panic' ? 'panic' : 'end_record')
+  }
+  function exitRecording(exit: RecordExit) {
+    const request = recordRequest.current
+    if (request && (request.exit === undefined || exit !== 'finish')) request.exit = exit
+    setInputReset(value => value + 1)
+    void sendRecordExit(exit)
+  }
+  function playLive() {
+    setSelection(LIVE)
+    if (recording || recordRequest.current) exitRecording('finish')
   }
   function toggleTransport() {
     if (!data?.metrics.frames) return
-    cancelRecordRequest()
+    if (recordRequest.current) { exitRecording('stop'); return }
     if (transport?.playing) setInputReset(value => value + 1)
     void event('toggle_playback')
   }
@@ -308,7 +314,7 @@ function App() {
         <strong>{data?.metrics.frames ? `${data.metrics.cpu.toFixed(1)}% CPU` : '—'}</strong>
         <strong>{data?.metrics.frames ? `${data.metrics.latency_ms.toFixed(1)} ms` : '—'}</strong>
       </div>
-      <button className="panic" onClick={() => { cancelRecordRequest(); setInputReset(value => value + 1); void event('panic') }} title="Detener y silenciar de inmediato">PANIC</button>
+      <button className="panic" onClick={() => exitRecording('panic')} title="Detener y silenciar de inmediato">PANIC</button>
     </header>
 
     {(error || message || data?.device.error || transport?.record_full) && <div className="notification" role="status">
@@ -323,32 +329,33 @@ function App() {
           <div className="segmented"><Switch on={!onlyCustom} toggle={() => setOnlyCustom(false)}>Todos</Switch><Switch on={onlyCustom} toggle={() => setOnlyCustom(true)}>Mis presets</Switch></div>
         </div>
         <div className="preset-list">
-          {presetList.map(item => <button key={item.name} className={selectedName === item.name ? 'chosen' : ''} onClick={() => void selectPreset(item)}><span className="preset-dot"/><span>{item.name}</span></button>)}
+          {presetList.map(item => <button key={item.name} disabled={patchLocked} className={selectedName === item.name ? 'chosen' : ''} onClick={() => void selectPreset(item)}><span className="preset-dot"/><span>{item.name}</span></button>)}
           {presetList.length === 0 && <p>{library ? 'Sin resultados' : 'Cargando…'}</p>}
         </div>
       </aside>
 
       <section className="designer panel">
         <div className="designer-title">
-          <div><span className="eyebrow">{selection === LIVE ? 'Interpretación' : trackNames[selection] ?? `Capa ${selection + 1}`}</span><h2>{selectedName ?? 'Instrumento'}</h2>
+          <div><span className="eyebrow">{soundTrack === LIVE ? 'Instrumento en vivo' : `Toma · ${trackNames[soundTrack] ?? `Capa ${soundTrack + 1}`}`}</span><h2>{selectedName ?? 'Instrumento'}</h2>
             <p>{activePreset?.description}</p>
           </div>
-          <button className={selection === LIVE ? 'on' : ''} onClick={() => setSelection(LIVE)}>Tocar en vivo</button>
+          <button className={selection === LIVE && !recording ? 'on' : ''} onClick={playLive}
+            title={recording || arming ? 'Finalizar la toma y volver a tocar libremente' : 'Quitar la selección de capa para grabar en la primera libre'}>Tocar en vivo</button>
         </div>
         <div className="designer-tabs">{tabs.map(item => <button key={item} aria-pressed={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}</button>)}</div>
         {patch && tab === 'Síntesis' && <div className="modules synthesis">
           <section><h3>Osciladores</h3>
             <div className="module-options">
-              <label>A <select value={patch.wave_a} onChange={event => changePatch('wave_a', event.target.value as Patch['wave_a'])}>{WAVES.map((wave, i) => <option value={wave} key={wave}>{waveLabels[i]}</option>)}</select></label>
-              <label>B <select value={patch.wave_b} onChange={event => changePatch('wave_b', event.target.value as Patch['wave_b'])}>{WAVES.map((wave, i) => <option value={wave} key={wave}>{waveLabels[i]}</option>)}</select></label>
-              <label>Unison <select value={patch.unison} onChange={event => changePatch('unison', +event.target.value)}>{[1, 2, 3, 4].map(count => <option key={count}>{count}</option>)}</select></label>
+              <label>A <select disabled={patchLocked} value={patch.wave_a} onChange={event => changePatch('wave_a', event.target.value as Patch['wave_a'])}>{WAVES.map((wave, i) => <option value={wave} key={wave}>{waveLabels[i]}</option>)}</select></label>
+              <label>B <select disabled={patchLocked} value={patch.wave_b} onChange={event => changePatch('wave_b', event.target.value as Patch['wave_b'])}>{WAVES.map((wave, i) => <option value={wave} key={wave}>{waveLabels[i]}</option>)}</select></label>
+              <label>Unison <select disabled={patchLocked} value={patch.unison} onChange={event => changePatch('unison', +event.target.value)}>{[1, 2, 3, 4].map(count => <option key={count}>{count}</option>)}</select></label>
             </div>
             {controls([0, 1, 2, 3, 15, 16])}
           </section>
           <section><h3>Filtro y envolvente</h3>
             <div className="module-options">
-              <label>Modo <select value={patch.filter} onChange={event => changePatch('filter', event.target.value as Patch['filter'])}><option value="low">Pasa bajos</option><option value="high">Pasa altos</option><option value="band">Pasa banda</option></select></label>
-              <Switch on={patch.mono} toggle={() => changePatch('mono', !patch.mono)}>{patch.mono ? 'Mono' : 'Poli'}</Switch>
+              <label>Modo <select disabled={patchLocked} value={patch.filter} onChange={event => changePatch('filter', event.target.value as Patch['filter'])}><option value="low">Pasa bajos</option><option value="high">Pasa altos</option><option value="band">Pasa banda</option></select></label>
+              <Switch disabled={patchLocked} on={patch.mono} toggle={() => changePatch('mono', !patch.mono)}>{patch.mono ? 'Mono' : 'Poli'}</Switch>
             </div>{controls([8, 9, 4, 5, 6, 7])}
           </section>
         </div>}
@@ -356,18 +363,18 @@ function App() {
           <section><h3>Matriz LFO</h3><p>Onda senoidal · profundidad por destino</p>{controls([10, 11, 12, 13, 14])}</section>
           <section><h3>Transición de pitch</h3>
             <div className="module-options">
-              <label>Glide <select value={patch.glide} onChange={event => changePatch('glide', event.target.value as Patch['glide'])}><option value="off">Desactivado</option><option value="legato">Legato</option><option value="always">Siempre</option></select></label>
-              <Switch on={patch.linear} toggle={() => changePatch('linear', !patch.linear)}>{patch.linear ? 'Lineal' : 'Exponencial'}</Switch>
-              <Switch on={patch.values[34] >= .5} toggle={() => changeParam(34, patch.values[34] >= .5 ? 0 : 1)}>Arpegio</Switch>
+              <label>Glide <select disabled={patchLocked} value={patch.glide} onChange={event => changePatch('glide', event.target.value as Patch['glide'])}><option value="off">Desactivado</option><option value="legato">Legato</option><option value="always">Siempre</option></select></label>
+              <Switch disabled={patchLocked} on={patch.linear} toggle={() => changePatch('linear', !patch.linear)}>{patch.linear ? 'Lineal' : 'Exponencial'}</Switch>
+              <Switch disabled={paramsLocked} on={patch.values[34] >= .5} toggle={() => changeParam(34, patch.values[34] >= .5 ? 0 : 1)}>Arpegio</Switch>
             </div>
             {controls([17, 18, 19, 20, 35])}
           </section>
         </div>}
         {patch && tab === 'Efectos' && <div className="modules">
-          <section><h3>Espacio</h3><div className="module-options"><Switch on={patch.freeze} toggle={() => changePatch('freeze', !patch.freeze)}>Freeze</Switch><Switch on={patch.ping_pong} toggle={() => changePatch('ping_pong', !patch.ping_pong)}>Ping-pong</Switch></div>
+          <section><h3>Espacio</h3><div className="module-options"><Switch disabled={patchLocked} on={patch.freeze} toggle={() => changePatch('freeze', !patch.freeze)}>Freeze</Switch><Switch disabled={patchLocked} on={patch.ping_pong} toggle={() => changePatch('ping_pong', !patch.ping_pong)}>Ping-pong</Switch></div>
             {controls([21, 22, 23, 24, 25, 26])}
           </section>
-          <section><h3>Color y salida</h3><div className="module-options"><Switch on={patch.bypass} toggle={() => changePatch('bypass', !patch.bypass)}>Bypass</Switch></div>
+          <section><h3>Color y salida</h3><div className="module-options"><Switch disabled={patchLocked} on={patch.bypass} toggle={() => changePatch('bypass', !patch.bypass)}>Bypass</Switch></div>
             {controls([27, 28, 29, 30, 31, 32, 33])}
           </section>
         </div>}
@@ -393,17 +400,18 @@ function App() {
           <button className={transport?.playing ? 'on' : 'play'} title="Reproducir desde el inicio · Espacio alterna reproducir y detener" aria-label="Reproducir" aria-pressed={!!transport?.playing}
             disabled={!data?.metrics.frames} onClick={() => void event('play', { enabled: true })}>▶</button>
           <button title="Detener, silenciar y volver al inicio" aria-label="Detener"
-            disabled={!data?.metrics.frames} onClick={() => { cancelRecordRequest(); setInputReset(value => value + 1); void event('play', { enabled: false }) }}>■</button>
-          <button className={`record ${recording ? 'recording' : ''}`} disabled={!!transport?.copying || !data?.metrics.frames}
-            title={recording ? 'Finalizar grabación' : recordTrack < 0 ? 'Selecciona la capa donde quieres grabar' : `Grabar en ${trackNames[recordTrack] ?? `Capa ${recordTrack + 1}`}`}
-            onClick={() => void startRecord()} aria-label={recording ? 'Finalizar grabación' : 'Grabar en pista seleccionada'}><i />{recording ? 'Finalizar' : 'Grabar'}</button>
+            disabled={!data?.metrics.frames} onClick={() => exitRecording('stop')}>■</button>
+          <button className={`record ${recording || arming ? 'recording' : ''}`} disabled={!!transport?.copying || !data?.metrics.frames}
+            title={recording || arming ? 'Finalizar grabación' : recordTrack < 0 ? 'Selecciona la capa donde quieres grabar' : `Grabar en ${trackNames[recordTrack] ?? `Capa ${recordTrack + 1}`}`}
+            onKeyDown={key => { if (key.repeat && key.key === 'Enter') key.preventDefault() }}
+            onClick={() => void startRecord()} aria-label={recording || arming ? 'Finalizar grabación' : 'Grabar en pista seleccionada'}><i />{recording || arming ? 'Finalizar' : 'Grabar'}</button>
           <Tempo bpm={transport?.bpm ?? 80} disabled={recording && transport?.record_mode === 'audio'} onChange={changeTempo}/>
           <Switch on={!!transport?.metronome} toggle={() => void event('metronome', { enabled: !transport?.metronome })}>Metrónomo</Switch>
         </div>
         <div className="record-options">
-          <label>Modo <select disabled={recording} value={mode} onChange={event => setMode(event.target.value as Mode)}><option value="notes">Notas</option><option value="overdub">Overdub</option><option value="audio">Audio</option></select></label>
-          <label>Entrada <select disabled={recording} value={countIn} onChange={event => setCountIn(+event.target.value)}>{[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>{value} compás{value !== 1 ? 'es' : ''}</option>)}</select></label>
-          <label>Rejilla <select disabled={recording || mode === 'audio'} value={grid} onChange={event => setGrid(+event.target.value)}><option value="0">Libre</option><option value={.25}>1/16</option><option value={.5}>1/8</option><option value="1">1/4</option></select></label>
+          <label>Modo <select disabled={recording || arming} value={mode} onChange={event => setMode(event.target.value as Mode)}><option value="notes">Notas</option><option value="overdub">Overdub</option><option value="audio">Audio</option></select></label>
+          <label>Entrada <select disabled={recording || arming} value={countIn} onChange={event => setCountIn(+event.target.value)}>{[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>{value} compás{value !== 1 ? 'es' : ''}</option>)}</select></label>
+          <label>Rejilla <select disabled={recording || arming || mode === 'audio'} value={grid} onChange={event => setGrid(+event.target.value)}><option value="0">Libre</option><option value={.25}>1/16</option><option value={.5}>1/8</option><option value="1">1/4</option></select></label>
         </div>
       </div>
       <div className="timeline">
@@ -413,7 +421,7 @@ function App() {
           const time = transport && transport.playing ? (Math.max(0, transport.beat) % beats) / beats : 0
           const trackRecording = transport?.recording === i
           return <div className={`track ${i === selection ? 'selected' : ''} ${trackRecording ? 'armed' : ''}`} key={i} style={{ '--track': meterColor[i] } as CSSProperties}>
-            <button className="track-select" onClick={() => setSelection(i)}>
+            <button className="track-select" disabled={arming || recording} aria-pressed={i === selection} title="Seleccionar capa para grabar" onClick={() => setSelection(i)}>
               <span className="track-number">{(i + 1).toString().padStart(2, '0')}</span>
               <span><strong>{trackNames[i] ?? `Capa ${i + 1}`}</strong><small>{library?.track_presets[i]}</small></span>
             </button>
@@ -429,7 +437,7 @@ function App() {
               {!trackRecording && track.automation > 0 && <span className="automation-flag" title={`${track.automation} cambios de parámetros`}>AUTO</span>}
             </div>
             <div className="track-mix">
-              <select aria-label={`Compases de la pista ${i + 1}`} value={track.bars} disabled={recording}
+              <select aria-label={`Compases de la pista ${i + 1}`} value={track.bars} disabled={editingClip}
                 onChange={event => void send('length', { track: i, bars: +event.target.value }).catch(tellError)}>
                 {LENGTHS.map(length => <option key={length} value={length}>{length} c.</option>)}
               </select>
@@ -445,7 +453,7 @@ function App() {
       <div className="track-actions">
         <span>{trackNames[focusTrack] ?? `Capa ${focusTrack + 1}`}</span>
         <button onClick={() => { setName(trackNames[focusTrack] ?? ''); setDialog('rename') }}>Renombrar</button>
-        <button disabled={recording || !status?.tracks[focusTrack]?.undo} onClick={() => void event('undo', { track: focusTrack })}>Deshacer toma</button>
+        <button disabled={editingClip || !status?.tracks[focusTrack]?.undo} onClick={() => void event('undo', { track: focusTrack })}>Deshacer toma</button>
         <button disabled={editingClip} onClick={() => { setDestination((focusTrack + 1) % LIVE); setDialog('duplicate') }}>Duplicar</button>
         <button disabled={editingClip} onClick={() => setDialog('clear')}>Vaciar</button>
       </div>
@@ -471,7 +479,6 @@ function App() {
             <button className="primary" disabled={busy || editingClip} onClick={() => void task(async () => {
               await invoke('audio_settings', { settings: { rate: sampleRate || null, buffer: buffer || null, device: device || null, input: capture } })
               setMidi(null)
-              await event('monitor', { track: selection })
               setDialog(null)
             })}>Aplicar y reiniciar dispositivo</button>
           </>}

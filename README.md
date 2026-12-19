@@ -19,7 +19,7 @@ Ambas opciones necesitan [Microsoft Edge WebView2 Runtime](https://developer.mic
 
 - Toca con **A S D F G H J K L** y usa **W E T Y U O P** para los sostenidos. **Z / X** baja o sube la octava. **Espacio** alterna reproducción y detención. Mantén **C** para usar el pedal de sustain. La asignación usa posiciones físicas y admite teclados españoles e ingleses.
 - Escoge un preset y modifica sus osciladores, envolvente, modulación y efectos. El signo **+** guarda el sonido actual en la biblioteca local.
-- Selecciona una pista para escuchar y editar su instrumento. **Tocar en vivo** vuelve al instrumento de interpretación.
+- Selecciona una capa para indicar dónde grabar. Durante la reproducción puedes tocar, cambiar de preset y mover las perillas del instrumento en vivo mientras los loops conservan su sonido. **Tocar en vivo** quita la selección y, si hay una toma activa, la finaliza.
 - Ajusta los compases, la entrada y la rejilla. **Notas** reemplaza la toma de eventos y **Overdub** añade notas y movimientos de parámetros hasta pulsar **Finalizar**. **Audio** captura el instrumento en vivo y, si se activó la entrada en Audio / MIDI, también el dispositivo de captura predeterminado.
 - Si ya suena un loop, **Grabar** vuelve al inicio y hace la cuenta de entrada configurada. Desde **Tocar en vivo**, una toma nueva usa la primera capa libre. Las notas se dibujan mientras tocas y **Detener** guarda la toma y conserva las capas anteriores. Pasa la rueda sobre **BPM** para ajustar el tempo.
 - **Guardar** conserva el proyecto en JSON versionado. **Exportar WAV** renderiza la mezcla o una pista a 48 kHz, 24 bits estéreo, con la cola de efectos. El render desactiva Freeze para que la cola pueda terminar.
