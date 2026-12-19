@@ -12,7 +12,10 @@ export type Patch = {
   bypass: boolean; values: number[]
 }
 export type Preset = { name: string; description: string; patch: Patch }
-export type Library = { factory: Preset[]; custom: Preset[]; track_names: string[]; track_presets: string[]; live_preset: string }
+export type Library = {
+  factory: Preset[]; custom: Preset[]; track_names: string[]; track_presets: string[];
+  track_preset_bases: (Patch | null)[]; live_preset: string; live_preset_base: Patch | null
+}
 export type Track = {
   patch: Patch; bars: number; mute: boolean; solo: boolean; volume: number; pan: number;
   notes: number; automation: number; audio_frames: number; audio_bpm: number; audio_rate: number; undo: boolean; level: number

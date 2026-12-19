@@ -30,3 +30,9 @@ Queda pendiente la evaluación auditiva de los presets y la prueba con un contro
 - En una comparación offline consecutiva de 180 s por ejecución y bloques de 256 muestras a 48 kHz, el binario previo tardó 38,93 s y tuvo un bloque por encima de 5,33 ms, con un máximo de 7,45 ms. Las dos ejecuciones optimizadas tardaron 38,33 y 38,61 s, con cero excesos y máximos de 2,66 y 2,21 ms. Ambas alcanzaron 32 voces y conservaron el pico observado de 0,78103.
 - Pasaron formato, Clippy, las diez pruebas automatizadas y la compilación Release con TypeScript/Vite. La prueba de sincronización también verifica que una nota vuelve a dispararse en su siguiente ciclo tras cambiar el tempo.
 - La [wiki de uso](docs/wiki.md) reúne atajos, síntesis, grabación, mezcla y exportación.
+
+## Perillas y transporte
+
+- Las perillas modificadas muestran **↶**. Ese botón y el doble clic recuperan el valor del preset activo en esa perilla. Los proyectos guardan los valores de referencia por instrumento para conservar el reset al reabrirlos.
+- **Finalizar** guarda la toma y corta las notas y efectos en vivo mientras siguen los loops. **Detener** finaliza una toma activa, vuelve al inicio y corta la salida con un fundido de 5 ms. **PANIC** corta inmediatamente. La exportación WAV conserva el render de colas de efectos.
+- En la ventana de Windows se verificó que ambos gestos restauraron **Velocidad LFO** a 1,74 Hz en **Dream Sequence**. Con sustain durante una grabación, **Detener** dejó cero voces y guardó una nota. Hay doce pruebas automatizadas, incluidas las de finalización, Freeze y persistencia del valor de referencia.

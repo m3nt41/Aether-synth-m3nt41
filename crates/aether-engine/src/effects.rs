@@ -159,6 +159,7 @@ impl Effects {
         self.damp = [0.0; 4];
         self.phaser = [[0.0; 4]; 2];
         self.shifted_hp = 0.0;
+        self.freeze = 0.0;
         self.awake = 0;
     }
     pub fn sample(&mut self, input: [f32; 2], bpm: f32) -> [f32; 2] {

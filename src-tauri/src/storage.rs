@@ -94,7 +94,9 @@ struct Library {
     custom: Vec<UserPreset>,
     track_names: [String; TRACKS],
     track_presets: [String; TRACKS],
+    track_preset_bases: [Option<Patch>; TRACKS],
     live_preset: String,
+    live_preset_base: Option<Patch>,
 }
 
 #[tauri::command]
@@ -106,6 +108,7 @@ fn event(event: Command, state: State<'_, Desktop>) -> Result<()> {
     state.audio()?.send(event)?;
     if let (Some(names), Command::Duplicate { from, to }) = (&mut names, event) {
         names.tracks[to].preset = names.tracks[from].preset.clone();
+        names.tracks[to].preset_base = names.tracks[from].preset_base;
     }
     Ok(())
 }
@@ -123,7 +126,9 @@ fn library(state: State<'_, Desktop>) -> Result<Library> {
         custom: custom_presets(&state.folder)?,
         track_names: std::array::from_fn(|i| project.tracks[i].name.clone()),
         track_presets: std::array::from_fn(|i| project.tracks[i].preset.clone()),
+        track_preset_bases: std::array::from_fn(|i| project.tracks[i].preset_base),
         live_preset: project.live_preset.clone(),
+        live_preset_base: project.live_preset_base,
     })
 }
 
@@ -132,6 +137,7 @@ fn select_preset(
     track: usize,
     name: String,
     patch: Patch,
+    preset_base: Patch,
     state: State<'_, Desktop>,
 ) -> Result<()> {
     if track > LIVE {
@@ -140,10 +146,13 @@ fn select_preset(
     let mut names = state.names()?;
     state.audio()?.send(Command::Patch { track, patch })?;
     let name: String = name.chars().take(80).collect();
+    let base = Some(preset_base.sanitized());
     if track == LIVE {
         names.live_preset = name;
+        names.live_preset_base = base;
     } else {
         names.tracks[track].preset = name;
+        names.tracks[track].preset_base = base;
     }
     Ok(())
 }
@@ -224,9 +233,34 @@ async fn open_project(path: PathBuf, app: tauri::AppHandle) -> Result<()> {
         let mut names = state.names()?;
         state.audio()?.load(&project)?;
         names.live_preset = project.live_preset;
+        let factory = presets::factory();
+        let custom = custom_presets(&state.folder).unwrap_or_default();
+        let preset_base = |name: &str, saved: Option<Patch>, patch: Patch| {
+            saved
+                .or_else(|| {
+                    factory
+                        .iter()
+                        .find(|preset| preset.name == name)
+                        .map(|preset| preset.patch)
+                })
+                .or_else(|| {
+                    custom
+                        .iter()
+                        .find(|preset| preset.name == name)
+                        .map(|preset| preset.patch)
+                })
+                .unwrap_or(patch)
+                .sanitized()
+        };
+        names.live_preset_base = Some(preset_base(
+            &names.live_preset,
+            project.live_preset_base,
+            project.live,
+        ));
         for (track, loaded) in names.tracks.iter_mut().zip(project.tracks) {
             track.name = loaded.name;
             track.preset = loaded.preset;
+            track.preset_base = Some(preset_base(&track.preset, loaded.preset_base, loaded.patch));
         }
         Ok(())
     })
@@ -454,6 +488,10 @@ mod tests {
             ..Project::default()
         };
         project.tracks[0].patch.set(Param::Fm, 1.2);
+        let mut base = Patch::default();
+        base.set(Param::Fm, 0.4);
+        project.live_preset_base = Some(base);
+        project.tracks[0].preset_base = Some(base);
         project.tracks[0].notes.push(NoteEvent {
             note: 64,
             track: 0,
@@ -470,6 +508,8 @@ mod tests {
         assert_eq!(reopened.bpm, 93.0);
         assert_eq!(reopened.polyphony, 32);
         assert_eq!(reopened.tracks[0].patch.get(Param::Fm), 1.2);
+        assert_eq!(reopened.tracks[0].preset_base.unwrap().get(Param::Fm), 0.4);
+        assert_eq!(reopened.live_preset_base.unwrap().get(Param::Fm), 0.4);
         assert_eq!(reopened.tracks[0].notes[0].beat, 1.25);
         fs::remove_file(path).unwrap();
     }

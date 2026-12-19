@@ -166,6 +166,8 @@ pub struct AudioClip {
 pub struct Track {
     pub name: String,
     pub preset: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset_base: Option<Patch>,
     pub patch: Patch,
     pub bars: u8,
     pub mute: bool,
@@ -181,6 +183,7 @@ impl Default for Track {
         Self {
             name: String::new(),
             preset: String::from("Celestial Drift"),
+            preset_base: None,
             patch: Patch::default(),
             bars: 4,
             mute: false,
@@ -209,6 +212,8 @@ pub struct Project {
     pub metronome: bool,
     pub live: Patch,
     pub live_preset: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_preset_base: Option<Patch>,
     pub tracks: [Track; TRACKS],
 }
 impl Default for Project {
@@ -221,6 +226,7 @@ impl Default for Project {
             metronome: false,
             live: Patch::default(),
             live_preset: "Celestial Drift".into(),
+            live_preset_base: None,
             tracks: std::array::from_fn(|i| Track {
                 name: format!("Capa {}", i + 1),
                 ..Track::default()

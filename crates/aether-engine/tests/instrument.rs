@@ -219,6 +219,92 @@ fn quantized_overdub_automation_undo_and_duplicate() {
 }
 
 #[test]
+fn finalizing_a_take_cuts_live_notes_and_leaves_the_transport_running() {
+    let mut live = dry();
+    live.set(Param::Release, 18.0);
+    let mut project = Project {
+        live,
+        ..Project::default()
+    };
+    project.tracks[1].patch = dry();
+    project.tracks[1].notes.push(NoteEvent {
+        note: 64,
+        track: 1,
+        velocity: 1.0,
+        beat: 1.0,
+        duration: 0.3,
+    });
+    let mut engine = Engine::new(8000, &project);
+    engine.command(Command::Record {
+        track: 0,
+        mode: RecordMode::Overdub,
+        count_in: 0,
+        grid: 0.0,
+    });
+    engine.command(Command::NoteOn {
+        note: 60,
+        id: 10,
+        velocity: 1.0,
+    });
+    engine.command(Command::Sustain { down: true });
+    assert!(advance(&mut engine, 1000) > 0.02);
+    engine.command(Command::EndRecord);
+    assert_eq!(engine.notes(0).len(), 1);
+    assert!(engine.status().transport.playing);
+    assert!(engine.status().transport.recording.is_none());
+    advance(&mut engine, 41);
+    assert_eq!(advance(&mut engine, 4900), 0.0);
+    assert!(advance(&mut engine, 800) > 0.02);
+}
+
+#[test]
+fn stop_commits_the_take_and_cuts_frozen_tails_without_altering_the_patch() {
+    let mut live = dry();
+    live.bypass = false;
+    live.set(Param::Release, 18.0);
+    live.set(Param::Reverb, 1.0);
+    let mut engine = Engine::new(
+        8000,
+        &Project {
+            live,
+            ..Project::default()
+        },
+    );
+    engine.command(Command::Record {
+        track: 0,
+        mode: RecordMode::Overdub,
+        count_in: 0,
+        grid: 0.0,
+    });
+    engine.command(Command::NoteOn {
+        note: 60,
+        id: 10,
+        velocity: 1.0,
+    });
+    assert!(advance(&mut engine, 4000) > 0.02);
+    live.freeze = true;
+    engine.command(Command::Patch {
+        track: LIVE,
+        patch: live,
+    });
+    advance(&mut engine, 4000);
+    engine.command(Command::Play { enabled: false });
+    let status = engine.status();
+    assert!(!status.transport.playing);
+    assert!(status.transport.recording.is_none());
+    assert_eq!(status.transport.beat, 0.0);
+    assert!(status.live.freeze);
+    assert_eq!(engine.notes(0).len(), 1);
+    advance(&mut engine, 41);
+    assert_eq!(advance(&mut engine, 1000), 0.0);
+    engine.command(Command::Play { enabled: true });
+    assert!(advance(&mut engine, 2000) > 0.02);
+    engine.command(Command::Panic);
+    assert!(!engine.status().transport.playing);
+    assert_eq!(advance(&mut engine, 100), 0.0);
+}
+
+#[test]
 fn count_in_audio_capture_and_undo() {
     let mut project = Project {
         bpm: 120.0,

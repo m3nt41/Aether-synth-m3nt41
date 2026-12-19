@@ -16,15 +16,21 @@ const meterColor = ['#b194f3', '#7dbad8', '#dc92cb', '#91b9f3', '#a6b3ed', '#baa
 type Tab = typeof tabs[number]
 type Dialog = 'audio' | 'preset' | 'export' | 'rename' | 'clear' | 'duplicate' | null
 
-function Knob({ param, value, onChange }: { param: Param; value: number; onChange: (value: number) => void }) {
+function Knob({ param, value, presetValue, onChange }: {
+  param: Param; value: number; presetValue?: number; onChange: (value: number) => void
+}) {
   const { logarithmic: log, min, max, step, label, unit } = param
   const drag = useRef<{ y: number; normalized: number } | null>(null)
   const normalized = log ? Math.log(value / min) / Math.log(max / min) : (value - min) / (max - min)
   const percent = Math.max(0, Math.min(1, normalized))
   const angle = -136 + 272 * percent
   const formatted = value.toLocaleString('es-ES', { maximumFractionDigits: unit === 'Hz' && value >= 20 ? 0 : 2 })
-  return <label className="knob" style={{ '--sweep': `${272 * percent}deg` } as CSSProperties}>
-    <span className="knob-dial" title="Arrastra verticalmente para ajustar" onPointerDown={event => {
+  const changed = presetValue !== undefined && Math.abs(value - presetValue) > .000001
+  function reset() { if (changed && presetValue !== undefined) onChange(presetValue) }
+  return <div className="knob" style={{ '--sweep': `${272 * percent}deg` } as CSSProperties}>
+    <button type="button" className="knob-reset" aria-label={`Restablecer ${label}`} title="Restablecer al valor del preset" disabled={!changed} onClick={reset}>↶</button>
+    <span className="knob-dial" title="Arrastra para ajustar · doble clic para restablecer" onDoubleClick={reset} onPointerDown={event => {
+      if (event.button !== 0) return
       event.preventDefault()
       event.currentTarget.setPointerCapture(event.pointerId)
       drag.current = { y: event.clientY, normalized: percent }
@@ -43,7 +49,7 @@ function Knob({ param, value, onChange }: { param: Param; value: number; onChang
         const position = +event.target.value
         onChange(log ? +(min * Math.pow(max / min, position / 1000)).toFixed(4) : position)
       }} />
-  </label>
+  </div>
 }
 
 function Switch({ children, on, toggle }: { children: ReactNode; on: boolean; toggle: () => void }) {
@@ -78,7 +84,8 @@ function App() {
   const [stem, setStem] = useState<number | null>(null)
   const [destination, setDestination] = useState(0)
   const [bpmDraft, setBpmDraft] = useState<string | null>(null)
-  const [draft, setDraft] = useState<{ track: number; patch: Patch } | null>(null)
+  const [draft, setDraft] = useState<{ track: number; patch: Patch; presetBase?: Patch } | null>(null)
+  const [inputReset, setInputReset] = useState(0)
   const draftTimeout = useRef<number>(0)
 
   const syncLibrary = useCallback(async () => setLibrary(await invoke<Library>('library')), [])
@@ -113,37 +120,40 @@ function App() {
   const patch = draft?.track === selection ? draft.patch : observed
   const selectedName = selection === LIVE ? library?.live_preset : library?.track_presets[selection]
   const activePreset = [...(library?.factory ?? []), ...(library?.custom ?? [])].find(item => item.name === selectedName)
+  const presetBase = (draft?.track === selection ? draft.presetBase : undefined)
+    ?? (selection === LIVE ? library?.live_preset_base : library?.track_preset_bases[selection])
+    ?? activePreset?.patch
   const recording = transport?.recording !== null && transport?.recording !== undefined
   const editingClip = recording || !!transport?.copying
   const trackNames = library?.track_names ?? []
   const focusTrack = selection < LIVE ? selection : 0
 
-  function optimistic(patch: Patch) {
+  function optimistic(patch: Patch, presetBase?: Patch) {
     window.clearTimeout(draftTimeout.current)
-    setDraft({ track: selection, patch })
+    setDraft({ track: selection, patch, presetBase })
     draftTimeout.current = window.setTimeout(() => setDraft(null), 225)
   }
   function changeParam(index: number, value: number) {
     if (!patch) return
     const values = patch.values.slice()
     values[index] = value
-    optimistic({ ...patch, values })
+    optimistic({ ...patch, values }, presetBase)
     void event('param', { track: selection, param: parameters[index].key, value })
   }
   function changePatch<K extends keyof Patch>(key: K, value: Patch[K]) {
     if (!patch) return
     const next = { ...patch, [key]: value }
-    optimistic(next)
+    optimistic(next, presetBase)
     void event('patch', { track: selection, patch: next })
   }
   function controls(indices: number[]) {
     if (!patch) return null
-    return <div className="knobs">{indices.map(i => <Knob key={i} param={parameters[i]} value={patch.values[i]} onChange={value => changeParam(i, value)}/>)}</div>
+    return <div className="knobs">{indices.map(i => <Knob key={i} param={parameters[i]} value={patch.values[i]} presetValue={presetBase?.values[i]} onChange={value => changeParam(i, value)}/>)}</div>
   }
   async function selectPreset(preset: Preset) {
     try {
-      optimistic(preset.patch)
-      await invoke('select_preset', { track: selection, name: preset.name, patch: preset.patch })
+      optimistic(preset.patch, preset.patch)
+      await invoke('select_preset', { track: selection, name: preset.name, patch: preset.patch, presetBase: preset.patch })
       await syncLibrary()
     } catch (error) { tellError(error) }
   }
@@ -183,10 +193,14 @@ function App() {
     void event('mix', { track: index, volume, pan, mute, solo })
   }
   function startRecord() {
-    if (recording) { void event('end_record'); return }
+    if (recording) {
+      setInputReset(value => value + 1)
+      void event('end_record')
+      return
+    }
     const target = status?.tracks[focusTrack]
     if (selection === LIVE && target && target.notes === 0 && target.audio_frames === 0 && target.automation === 0 && patch && mode !== 'audio') {
-      void invoke('select_preset', { track: focusTrack, name: selectedName ?? 'Personalizado', patch })
+      void invoke('select_preset', { track: focusTrack, name: selectedName ?? 'Personalizado', patch, presetBase: presetBase ?? patch })
         .then(syncLibrary).then(() => event('record', { track: focusTrack, mode, count_in: countIn, grid })).catch(tellError)
     } else { void event('record', { track: focusTrack, mode, count_in: countIn, grid }) }
   }
@@ -214,7 +228,7 @@ function App() {
         <strong>{data?.metrics.frames ? `${data.metrics.cpu.toFixed(1)}% CPU` : '—'}</strong>
         <strong>{data?.metrics.frames ? `${data.metrics.latency_ms.toFixed(1)} ms` : '—'}</strong>
       </div>
-      <button className="panic" onClick={() => void event('panic')} title="Silenciar voces y limpiar las colas de efectos">PANIC</button>
+      <button className="panic" onClick={() => { setInputReset(value => value + 1); void event('panic') }} title="Detener y silenciar de inmediato">PANIC</button>
     </header>
 
     {(error || message || data?.device.error || transport?.record_full) && <div className="notification" role="status">
@@ -296,8 +310,10 @@ function App() {
     <section className="station panel">
       <div className="panel-head station-head"><h2>Loop station</h2>
         <div className="transport">
-          <button className={transport?.playing ? 'on' : 'play'} title="Iniciar o detener transporte" aria-label={transport?.playing ? 'Detener' : 'Reproducir'}
-            disabled={!data?.metrics.frames} onClick={() => void event('play', { enabled: !transport?.playing })}>{transport?.playing ? '■' : '▶'}</button>
+          <button className={transport?.playing ? 'on' : 'play'} title="Reproducir desde el inicio" aria-label="Reproducir" aria-pressed={!!transport?.playing}
+            disabled={!data?.metrics.frames} onClick={() => void event('play', { enabled: true })}>▶</button>
+          <button title="Detener, silenciar y volver al inicio" aria-label="Detener"
+            disabled={!data?.metrics.frames} onClick={() => { setInputReset(value => value + 1); void event('play', { enabled: false }) }}>■</button>
           <button className={`record ${recording ? 'recording' : ''}`} disabled={!!transport?.copying || !data?.metrics.frames} onClick={startRecord} aria-label={recording ? 'Finalizar grabación' : 'Grabar en pista seleccionada'}><i />{recording ? 'Finalizar' : 'Grabar'}</button>
           <label className="bpm"><input aria-label="Tempo BPM" type="number" min="35" max="250" step="1" disabled={recording && transport?.record_mode === 'audio'}
             value={bpmDraft ?? transport?.bpm ?? 80} onChange={event => setBpmDraft(event.target.value)}
@@ -356,7 +372,7 @@ function App() {
         <button disabled={editingClip} onClick={() => setDialog('clear')}>Vaciar</button>
       </div>
     </section>
-    <Keyboard send={event} locked={!!dialog || busy}/>
+    <Keyboard send={event} locked={!!dialog || busy} inputReset={inputReset}/>
 
     {dialog && <div className="overlay" onClick={event => { if (event.target === event.currentTarget && !busy) setDialog(null) }}>
       <section className="dialog panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) setDialog(null) }}>

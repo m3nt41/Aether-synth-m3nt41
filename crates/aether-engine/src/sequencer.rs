@@ -282,6 +282,33 @@ struct Recorder {
     grid: f64,
     started: bool,
 }
+
+#[derive(Default)]
+struct CutFade {
+    last: [f32; 2],
+    from: [f32; 2],
+    remaining: u32,
+}
+
+impl CutFade {
+    fn begin(&mut self, frames: u32) {
+        self.from = self.last;
+        self.remaining = if self.from == [0.0; 2] { 0 } else { frames };
+    }
+
+    fn sample(&mut self, mut signal: [f32; 2], frames: u32) -> [f32; 2] {
+        if self.remaining != 0 {
+            let gain = self.remaining as f32 / frames as f32;
+            for (sample, from) in signal.iter_mut().zip(self.from) {
+                *sample += (from - *sample) * gain;
+            }
+            self.remaining -= 1;
+        }
+        self.last = signal;
+        signal
+    }
+}
+
 pub struct Engine {
     rate: u32,
     beat: f64,
@@ -294,6 +321,8 @@ pub struct Engine {
     monitor_track: usize,
     live_synth: Synth,
     live_fx: Effects,
+    live_cut: CutFade,
+    transport_cut: CutFade,
     volume: f32,
     master: f32,
     voice_limit: usize,
@@ -331,6 +360,8 @@ impl Engine {
             monitor_track: LIVE,
             live_synth: Synth::new(rate as f32, live, 84917),
             live_fx: Effects::new(rate as f32, live),
+            live_cut: CutFade::default(),
+            transport_cut: CutFade::default(),
             volume,
             master: volume,
             voice_limit: if project.polyphony >= 32 { 32 } else { 16 },
@@ -526,6 +557,32 @@ impl Engine {
             lane.stop();
         }
     }
+    fn silence_live(&mut self) {
+        self.record_sustain = false;
+        self.live_synth.silence();
+        self.live_fx.reset();
+    }
+
+    fn stop_transport(&mut self, fade: bool) {
+        self.end_record();
+        self.finish_playback();
+        self.beat = 0.0;
+        self.click_left = 0;
+        self.silence_live();
+        self.live_cut = CutFade::default();
+        for lane in &mut self.lanes {
+            lane.synth.silence();
+            lane.effects.reset();
+            lane.level = 0.0;
+        }
+        self.voices = 0;
+        if fade {
+            self.transport_cut.begin(self.rate.div_ceil(200));
+        } else {
+            self.transport_cut = CutFade::default();
+            self.peak = [0.0; 2];
+        }
+    }
     fn monitor(&mut self, track: usize) {
         self.monitor_track = track;
         let patch = if track == LIVE {
@@ -590,19 +647,7 @@ impl Engine {
                 self.live_synth.release_all();
                 self.live_synth.bend(0.0);
             }
-            Command::Panic => {
-                self.record_sustain = false;
-                self.end_record();
-                self.live_synth.panic();
-                self.live_synth.bend(0.0);
-                self.live_fx.reset();
-                for lane in &mut self.lanes {
-                    lane.synth.panic();
-                    lane.effects.reset();
-                    lane.pending.fill(None);
-                    lane.next_off = f64::INFINITY;
-                }
-            }
+            Command::Panic => self.stop_transport(false),
             Command::Patch { track, patch } if track == LIVE => {
                 self.live = patch.sanitized();
                 if self.monitor_track == LIVE {
@@ -688,8 +733,7 @@ impl Engine {
                         lane.reset_cursor(self.beat);
                     }
                 } else if !enabled {
-                    self.end_record();
-                    self.finish_playback();
+                    self.stop_transport(true);
                 }
             }
             Command::Metronome { enabled } => self.metronome = enabled,
@@ -750,7 +794,13 @@ impl Engine {
                     started: start <= self.beat + EPSILON,
                 });
             }
-            Command::EndRecord => self.end_record(),
+            Command::EndRecord => {
+                if self.recorder.is_some() {
+                    self.end_record();
+                    self.silence_live();
+                    self.live_cut.begin(self.rate.div_ceil(200));
+                }
+            }
             Command::Undo { track }
                 if track < TRACKS && self.recorder.is_none() && self.copy_audio.is_none() =>
             {
@@ -917,6 +967,7 @@ impl Engine {
             }
         }
 
+        let fade_frames = self.rate.div_ceil(200);
         let live = self.live_synth.sample(self.bpm);
         let mut mix = self.live_fx.sample(live, self.bpm);
         if self
@@ -934,6 +985,7 @@ impl Engine {
                 self.take.audio.push(to_record);
             }
         }
+        mix = self.live_cut.sample(mix, fade_frames);
         for lane in &mut self.lanes {
             let layer = lane.sample(self.beat, self.playing && self.beat >= 0.0, self.bpm);
             for (sample, channel) in mix.iter_mut().zip(layer) {
@@ -972,6 +1024,7 @@ impl Engine {
                 0.0
             }
         }));
+        let output = self.transport_cut.sample(output, fade_frames);
         for (peak, value) in self.peak.iter_mut().zip(output) {
             *peak = (*peak * 0.9998).max(value.abs());
         }

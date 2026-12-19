@@ -24,6 +24,7 @@ El teclado de pantalla funciona con el ratón. Si las teclas físicas escriben e
 - **Modulación** reúne el LFO, el arpegio y el glide. **Legato** desliza las notas que se solapan. **Lineal** y **Exponencial** cambian la curva del deslizamiento.
 - **Efectos** reúne reverb, delay, shimmer, chorus, phaser, saturación y trémolo. **Freeze** sostiene la reverberación, **Ping-pong** alterna el eco entre canales y **Bypass** aparta la cadena de efectos.
 - **Onda** muestra la señal en el tiempo y **FFT** su espectro. Usa el botón **+** de **Presets** para guardar tu sonido en la biblioteca local.
+- Haz doble clic sobre una perilla o pulsa su botón **↶** para recuperar el valor del preset activo. Se restablece solo ese parámetro. Por ejemplo, puedes recuperar **Velocidad LFO** y conservar tus cambios en el filtro.
 
 ## Graba y mezcla loops
 
@@ -33,6 +34,13 @@ El teclado de pantalla funciona con el ratón. Si las teclas físicas escriben e
 4. Usa **M** para silenciar una pista, **S** para escucharla en solo y sus deslizadores para ajustar volumen y panorama. **Deshacer toma** recupera la toma anterior.
 
 Con el transporte en marcha, las notas se arman para un límite de compás y el audio para un límite de loop. La captura permite hasta 24 segundos por pista a 48 kHz. Los clips de audio cambian su velocidad al variar el BPM. Las notas grabadas conservan su afinación.
+
+| Botón | Qué ocurre |
+| --- | --- |
+| **▶ Reproducir** | Inicia los loops desde el comienzo. |
+| **Finalizar** | Guarda la toma y corta las notas y efectos de la interpretación en vivo. El transporte sigue reproduciendo los loops. |
+| **■ Detener** | Finaliza la toma activa, silencia los loops y sus colas con un fundido breve y vuelve al inicio. |
+| **PANIC** | Detiene y silencia de inmediato, incluso con **Freeze** o sustain activados. |
 
 ## Guarda, exporta y conecta MIDI
 

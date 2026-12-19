@@ -28,7 +28,7 @@ const scales = {
 type Scale = keyof typeof scales
 type Send = (kind: string, fields?: Record<string, unknown>) => Promise<void>
 
-export function Keyboard({ send, locked }: { send: Send; locked: boolean }) {
+export function Keyboard({ send, locked, inputReset }: { send: Send; locked: boolean; inputReset: number }) {
   const [octave, setOctave] = useState(4)
   const [velocity, setVelocity] = useState(.78)
   const [scale, setScale] = useState<Scale>('chromatic')
@@ -78,12 +78,15 @@ export function Keyboard({ send, locked }: { send: Send; locked: boolean }) {
     setSustain(down)
     void controls.current.send('sustain', { down })
   }
-  function release() {
+  function clearInput() {
     pressed.current.clear()
     setActive([])
     setBend(0)
     setSustain(false)
     latch.current = false
+  }
+  function release() {
+    clearInput()
     void controls.current.send('release_input')
   }
   useEffect(() => {
@@ -128,6 +131,7 @@ export function Keyboard({ send, locked }: { send: Send; locked: boolean }) {
     }
   }, [])
   useEffect(() => { if (locked) release() }, [locked])
+  useEffect(() => { clearInput() }, [inputReset])
 
   const keys = Array.from({ length: 25 }, (_, offset) => offset)
   const whiteKeys = keys.filter(offset => [0, 2, 4, 5, 7, 9, 11].includes(offset % 12))

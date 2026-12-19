@@ -104,6 +104,8 @@ h1, h2, h3, p { margin: 0; }
 .knob-dial i::after { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: #ead5ff; border-radius: 1px; }
 .knob output { color: #e8d9f5; font: 9px var(--mono); white-space: nowrap; }
 .knob input { width: 100%; max-width: 43px; height: 12px; opacity: .68; }
+.knob-reset { position: absolute; z-index: 1; top: -5px; right: -1px; min-width: 16px; min-height: 16px; padding: 0; border-radius: 50%; color: #d5b8ff; font-size: 11px; line-height: 1; }
+.knob-reset:disabled { visibility: hidden; }
 .knob:focus-within .knob-dial { outline: 1px solid #ddbcff; }
 
 .monitor { background: #141020; display: flex; flex-direction: column; }

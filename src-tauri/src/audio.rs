@@ -438,9 +438,11 @@ impl Audio {
     pub fn snapshot(&self, names: &Project) -> Result<Project> {
         let mut project = Box::new(Project::default());
         project.live_preset.clone_from(&names.live_preset);
+        project.live_preset_base = names.live_preset_base;
         for (track, old) in project.tracks.iter_mut().zip(&names.tracks) {
             track.name.clone_from(&old.name);
             track.preset.clone_from(&old.preset);
+            track.preset_base = old.preset_base;
             track.notes.reserve(aether_engine::model::MAX_EVENTS);
             track
                 .automation

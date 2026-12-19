@@ -454,6 +454,13 @@ impl Synth {
             self.kill_voice(index);
         }
     }
+    pub fn silence(&mut self) {
+        self.panic();
+        self.residual_bits = 0;
+        self.last_pitch = None;
+        self.bend = 0.0;
+        self.bend_goal = 0.0;
+    }
     pub fn release_all(&mut self) {
         self.held.fill(None);
         self.sustained = false;
