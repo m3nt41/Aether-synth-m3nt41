@@ -2,7 +2,7 @@
 
 Sintetizador atmosférico y estación de loops de ocho pistas para Windows 11 x64. El motor Rust procesa audio en WASAPI mediante CPAL. La interfaz Tauri funciona con WebView2 y no necesita conexión para tocar, grabar, guardar o exportar.
 
-![AETHER SYNTH en Windows, con cinco capas de un proyecto de ejemplo en reproducción](docs/aether-synth-windows.jpg)
+![AETHER SYNTH en Windows con el preset Celestial Drift, la Loop Station y el teclado](docs/aether-synth-windows.png)
 
 La [wiki de uso](docs/wiki.md) explica los atajos, el diseño de sonidos y la grabación de loops.
 
