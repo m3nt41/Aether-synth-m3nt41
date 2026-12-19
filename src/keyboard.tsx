@@ -8,6 +8,16 @@ const bindings = [
   ['KeyP', 'P', 15], ['Semicolon', 'Ñ / ;', 16], ['Quote', '´ / ’', 17], ['BracketRight', ']', 18],
 ] as const
 const byCode = new Map<string, number>(bindings.map(([code,, semitone]) => [code, semitone]))
+const byCharacter: Readonly<Record<string, string>> = {
+  'ñ': 'Semicolon', ';': 'Semicolon', '´': 'Quote', "'": 'Quote',
+  ']': 'BracketRight', '+': 'BracketRight', ' ': 'Space', spacebar: 'Space',
+}
+function musicalCode(event: KeyboardEvent) {
+  const character = event.key.toLowerCase()
+  const fallback = byCharacter[character] ?? (/^[a-z]$/.test(character) ? `Key${character.toUpperCase()}` : '')
+  return event.code && event.code !== 'Unidentified' && event.code !== 'Process'
+    ? event.code : fallback
+}
 const scales = {
   chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
@@ -80,35 +90,40 @@ export function Keyboard({ send, locked }: { send: Send; locked: boolean }) {
     function down(event: KeyboardEvent) {
       const target = event.target
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
+      const code = musicalCode(event)
       if (controls.current.learn) {
         event.preventDefault()
-        if (event.code !== 'Escape') setSustainKey(event.code)
+        if (event.key !== 'Escape' && code) setSustainKey(code)
         setLearn(false)
         return
       }
       if (target instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) ||
-        (target.tagName === 'BUTTON' && event.code === 'Space'))) return
+        (target.tagName === 'BUTTON' && code === 'Space' && target.matches(':focus-visible')))) return
       if (controls.current.locked) return
-      if (event.code === 'KeyZ' || event.code === 'KeyX') {
-        setOctave(value => Math.min(8, Math.max(0, value + (event.code === 'KeyX' ? 1 : -1))))
-      } else if (event.code === controls.current.sustainKey) {
+      if (code === 'KeyZ' || code === 'KeyX') {
+        setOctave(value => Math.min(8, Math.max(0, value + (code === 'KeyX' ? 1 : -1))))
+      } else if (code === controls.current.sustainKey) {
         event.preventDefault()
         pedal(true)
-      } else if (byCode.has(event.code)) {
-        event.preventDefault()
-        start(event.code, byCode.get(event.code)!)
+      } else {
+        const note = byCode.get(code)
+        if (note !== undefined) {
+          event.preventDefault()
+          start(code, note)
+        }
       }
     }
     function up(event: KeyboardEvent) {
-      if (event.code === controls.current.sustainKey && latch.current) pedal(false)
-      stop(event.code)
+      const code = musicalCode(event)
+      if (code === controls.current.sustainKey && latch.current) pedal(false)
+      stop(code)
     }
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
     window.addEventListener('blur', release)
     return () => {
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('keyup', up)
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
       window.removeEventListener('blur', release)
     }
   }, [])
