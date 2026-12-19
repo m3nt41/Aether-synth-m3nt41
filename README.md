@@ -4,6 +4,8 @@ Sintetizador atmosférico y estación de loops de ocho pistas para Windows 11 x6
 
 La [wiki de uso](docs/wiki.md) explica los atajos, el diseño de sonidos y la grabación de loops.
 
+AETHER SYNTH se distribuye bajo la [licencia MIT](LICENSE).
+
 ## Tocar y grabar
 
 - Toca con **A S D F G H J K L** y usa **W E T Y U O P** para los sostenidos. **Z / X** baja o sube la octava. **Espacio** alterna reproducción y detención. Mantén **C** para usar el pedal de sustain. La asignación usa posiciones físicas y admite teclados españoles e ingleses.

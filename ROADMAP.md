@@ -1,5 +1,7 @@
 # ROADMAP
 
+El código y la documentación del proyecto se publican bajo la [licencia MIT](LICENSE).
+
 - [x] Workspace Rust, síntesis polifónica, DSP y teclados físico y virtual.
 - [x] Filtros, LFO, glide, unison, detune, efectos y 15 presets de fábrica.
 - [x] Ocho pistas, reloj por muestras, grabación, overdub, metrónomo, cuantización, mezcla y undo.
