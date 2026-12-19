@@ -162,6 +162,8 @@ fn tempo_changes_keep_beat_and_cross_boundary_notes_keep_duration() {
     advance(&mut engine, 1100);
     assert_eq!(engine.status().voices, 0);
     assert!((engine.status().transport.beat - 4.525).abs() < 1e-8);
+    assert!(advance(&mut engine, 25_800) < 0.0001);
+    assert!(advance(&mut engine, 800) > 0.02);
     assert_eq!(render_frames(120.0, 4, 48_000), 384_000);
     assert_eq!(render_frames(60.0, 4, 44_100), 705_600);
 }

@@ -19,4 +19,14 @@
 
 WebView2 y Node 24 estaban presentes. Se instaló Rust estable en `.toolchain` sin cambiar el PATH global, y MSVC x64 con Windows SDK desde el instalador oficial firmado de Microsoft. Tauri verificó los hashes de las herramientas descargadas de NSIS.
 
-Queda pendiente la evaluación auditiva de los presets y la prueba con un controlador MIDI o micrófono conectado. El binario se comprueba directamente en Windows. Se genera el instalador NSIS sin ejecutarlo en la máquina de desarrollo.
+Queda pendiente la evaluación auditiva de los presets y la prueba con un controlador MIDI o micrófono conectado.
+
+## Seguimiento en Windows
+
+- El instalador publicado v0.1.0 superó instalación silenciosa para el usuario actual, registro de la versión, apertura de la ventana principal y desinstalación en un destino temporal. Se verificó que quedaron retirados el ejecutable y el registro de prueba.
+- El ejecutable instalado reprodujo el diagnóstico por WASAPI a 48 kHz con 480 muestras, cero callbacks tardíos y cero errores del dispositivo. Frente al portable publicado, los únicos tres bytes distintos correspondían a la marca del tipo de paquete de Tauri.
+- El secuenciador vuelve a consultar cada pista al llegar su próximo evento o el límite del loop. El sintetizador reutiliza los coeficientes de unison mientras sus controles permanecen estables. La telemetría distingue entre proceso fuera del presupuesto y pausas entre callbacks.
+- La compilación actual alcanzó 32 voces en ocho pistas por WASAPI a 48 kHz. Con el búfer predeterminado, 4001 callbacks en 40 s tuvieron un pico de 4,25 ms sobre un presupuesto de 10 ms. Al solicitar 256 muestras, el dispositivo mantuvo bloques de 480 muestras. En esa prueba de 30 s, 3001 callbacks tuvieron un pico de 4,06 ms. Ambas mediciones acabaron con cero excesos de presupuesto, cero pausas detectadas y cero errores del dispositivo.
+- En una comparación offline consecutiva de 180 s por ejecución y bloques de 256 muestras a 48 kHz, el binario previo tardó 38,93 s y tuvo un bloque por encima de 5,33 ms, con un máximo de 7,45 ms. Las dos ejecuciones optimizadas tardaron 38,33 y 38,61 s, con cero excesos y máximos de 2,66 y 2,21 ms. Ambas alcanzaron 32 voces y conservaron el pico observado de 0,78103.
+- Pasaron formato, Clippy, las diez pruebas automatizadas y la compilación Release con TypeScript/Vite. La prueba de sincronización también verifica que una nota vuelve a dispararse en su siguiente ciclo tras cambiar el tempo.
+- La [wiki de uso](docs/wiki.md) reúne atajos, síntesis, grabación, mezcla y exportación.

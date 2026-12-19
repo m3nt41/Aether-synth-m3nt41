@@ -1,3 +1,4 @@
+pub mod diagnostics;
 mod dsp;
 mod effects;
 pub mod model;

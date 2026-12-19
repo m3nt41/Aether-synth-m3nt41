@@ -26,7 +26,7 @@ export type Telemetry = {
   status: { transport: Transport; live: Patch; tracks: Track[]; volume: number; voices: number; polyphony: number; peak: [number, number] };
   wave: number[]; timeline: Note[][];
   device: { name: string; backend: string; sample_rate: number; input: boolean; error: string | null };
-  metrics: { cpu: number; worst_ms: number; late_blocks: number; stream_errors: number; latency_ms: number; frames: number }
+  metrics: { cpu: number; worst_ms: number; late_blocks: number; processing_overruns: number; delivery_gaps: number; stream_errors: number; latency_ms: number; frames: number }
 }
 export type Param = {
   key: string; label: string; min: number; max: number; step: number; unit: string; logarithmic: boolean;

@@ -373,7 +373,7 @@ function App() {
               const port = event.target.value === '' ? null : +event.target.value
               void task(async () => { await invoke('midi_select', { port }); setMidi(port) })
             }}><option value="">Desconectada</option>{midiList.map((item, i) => <option key={i} value={i}>{item}</option>)}</select></label>
-            {data && <small>{data.device.name} · {data.device.sample_rate} Hz · pico del callback {data.metrics.worst_ms.toFixed(2)} ms · {data.metrics.late_blocks} tardíos · {data.metrics.stream_errors} errores</small>}
+            {data && <small>{data.device.name} · {data.device.sample_rate} Hz · pico del callback {data.metrics.worst_ms.toFixed(2)} ms · {data.metrics.processing_overruns} sobre presupuesto · {data.metrics.delivery_gaps} pausas entre callbacks · {data.metrics.stream_errors} errores</small>}
             <button className="primary" disabled={busy || editingClip} onClick={() => void task(async () => {
               await invoke('audio_settings', { settings: { rate: sampleRate || null, buffer: buffer || null, device: device || null, input: capture } })
               setMidi(null)

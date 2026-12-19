@@ -1,0 +1,41 @@
+# Guía de AETHER SYNTH
+
+## Toca tu primer sonido
+
+1. Abre el portable o instala AETHER SYNTH desde la [release para Windows](https://github.com/m3nt41/Aether-synth-m3nt41/releases/latest). La aplicación usa WebView2 y funciona sin conexión una vez instalado.
+2. Elige **Tocar en vivo**, selecciona **Celestial Drift** en **Presets** y toca con **A**, **S** y **D**.
+3. Si no oyes señal, abre **Audio / MIDI**, elige tu salida y aplica el cambio. Revisa **Master** y los medidores **L/R** en **Salida**.
+
+| Control | Qué hace |
+| --- | --- |
+| **A S D F G H J K L** | Toca notas. Las teclas blancas del teclado en pantalla muestran sus atajos. |
+| **W E T Y U O P** | Toca sostenidos. |
+| **Z / X** | Baja o sube una octava, respectivamente. Cada paso son doce semitonos. |
+| **Espacio** | Mantiene las notas mientras lo pulsas. **Sustain · Espacio** permite asignar otra tecla y **Pedal** alterna el sustain en pantalla. |
+| **Velocity, Escala, Tónica y Acordes** | Ajustan la intensidad, las notas disponibles y la interpretación en acordes. |
+| **Pitch** | Flexiona la afinación hasta dos semitonos arriba o abajo. |
+| **PANIC** | Silencia las voces y limpia las colas de efectos. |
+
+El teclado de pantalla funciona con el ratón. Si las teclas físicas escriben en un campo en vez de tocar, haz clic en un área libre de la ventana y vuelve a probar.
+
+## Diseña un sonido
+
+- **Síntesis** controla las ondas de los dos osciladores, el sub, el unison, la modulación FM, el filtro y la envolvente ADSR. Prueba una subida lenta con **Attack** y una cola larga con **Release**.
+- **Modulación** reúne el LFO, el arpegio y el glide. **Legato** desliza las notas que se solapan. **Lineal** y **Exponencial** cambian la curva del deslizamiento.
+- **Efectos** reúne reverb, delay, shimmer, chorus, phaser, saturación y trémolo. **Freeze** sostiene la reverberación, **Ping-pong** alterna el eco entre canales y **Bypass** aparta la cadena de efectos.
+- **Onda** muestra la señal en el tiempo y **FFT** su espectro. Usa el botón **+** de **Presets** para guardar tu sonido en la biblioteca local.
+
+## Graba y mezcla loops
+
+1. Selecciona una de las ocho pistas y configura su número de compases. Ajusta **BPM**, el **Metrónomo** y la cuenta de **Entrada**.
+2. Elige un modo. **Notas** sustituye la toma de eventos. **Overdub** añade notas y movimientos de parámetros. **Audio** captura el instrumento en vivo y, si habilitas la entrada en **Audio / MIDI**, también la captura predeterminada de Windows.
+3. Elige **Libre** o una rejilla de **1/16**, **1/8** o **1/4**, y pulsa **Grabar**. Toca tras la cuenta de entrada. **Notas** y **Audio** terminan al completar el ciclo como máximo. En **Overdub**, pulsa **Finalizar**.
+4. Usa **M** para silenciar una pista, **S** para escucharla en solo y sus deslizadores para ajustar volumen y panorama. **Deshacer toma** recupera la toma anterior.
+
+Con el transporte en marcha, las notas se arman para un límite de compás y el audio para un límite de loop. La captura permite hasta 24 segundos por pista a 48 kHz. Los clips de audio cambian su velocidad al variar el BPM. Las notas grabadas conservan su afinación.
+
+## Guarda, exporta y conecta MIDI
+
+- Usa **Guardar** para conservar un proyecto editable y **Abrir** para recuperarlo.
+- En **Exportar WAV**, elige mezcla completa o una pista y el número de compases. El WAV se guarda en estéreo a 48 kHz y 24 bits, con cola de efectos.
+- Selecciona un controlador en **Audio / MIDI → Entrada MIDI**. Desde ese panel también puedes elegir salida, frecuencia, búfer y **16 o 32 voces**. El dispositivo puede entregar un bloque distinto del solicitado. Pasa el puntero sobre el indicador WASAPI para ver el tamaño real. Si oyes cortes, prueba un búfer mayor o reduce la polifonía a 16 voces.

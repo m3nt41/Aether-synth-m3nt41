@@ -31,11 +31,14 @@ pub struct DeviceInfo {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Default, Serialize)]
 pub struct Metrics {
     cpu: f32,
     worst_ms: f32,
     late_blocks: u32,
+    processing_overruns: u32,
+    delivery_gaps: u32,
+    callbacks: u32,
     stream_errors: u32,
     latency_ms: f32,
     frames: usize,
@@ -84,9 +87,7 @@ struct Work {
     wave: [f32; SCOPE],
     wave_head: usize,
     elapsed: usize,
-    smoothed_cpu: f32,
-    worst_ms: f32,
-    late: u32,
+    timing: Metrics,
     previous: Option<(Instant, f32)>,
     mic_enabled: bool,
 }
@@ -179,11 +180,12 @@ impl Work {
         let start = Instant::now();
         let frames = output.len() / channels;
         let budget = frames as f32 / self.rate as f32;
-        if let Some((previous, period)) = self.previous.replace((start, budget)) {
-            if start.duration_since(previous).as_secs_f32() > period * 2.0 + 0.004 {
-                self.late = self.late.saturating_add(1);
-            }
-        }
+        let delivery_gap =
+            self.previous
+                .replace((start, budget))
+                .is_some_and(|(previous, period)| {
+                    start.duration_since(previous).as_secs_f32() > period * 2.0 + 0.004
+                });
         self.input();
         if self.mic_enabled {
             // Bound the input age even if the capture endpoint runs slightly faster.
@@ -213,34 +215,46 @@ impl Work {
         }
         self.elapsed += frames;
         self.engine.block_ended();
-        let seconds = start.elapsed().as_secs_f32();
-        self.worst_ms = self.worst_ms.max(seconds * 1000.0);
-        if seconds > budget && frames > 0 {
-            self.late = self.late.saturating_add(1);
-        }
-        if budget > 0.0 {
-            self.smoothed_cpu += 0.07 * (seconds * 100.0 / budget - self.smoothed_cpu);
-        }
-        if self.elapsed >= self.rate as usize / 24 && self.monitor.slots() > 0 {
-            self.elapsed = 0;
-            let wave = std::array::from_fn(|i| self.wave[(self.wave_head + i) % SCOPE]);
-            let ms = hardware_latency.unwrap_or(f64::from(budget)) * 1000.0;
-            let timeline = std::array::from_fn(|track| {
-                let notes = self.engine.notes(track);
-                let interval = notes.len().div_ceil(48).max(1);
-                std::array::from_fn(|i| notes.get(i * interval).copied())
+        let probe =
+            (self.elapsed >= self.rate as usize / 24 && self.monitor.slots() > 0).then(|| {
+                self.elapsed = 0;
+                let wave = std::array::from_fn(|i| self.wave[(self.wave_head + i) % SCOPE]);
+                let timeline = std::array::from_fn(|track| {
+                    let notes = self.engine.notes(track);
+                    let interval = notes.len().div_ceil(48).max(1);
+                    std::array::from_fn(|i| notes.get(i * interval).copied())
+                });
+                (self.engine.status(), wave, timeline)
             });
+        let seconds = start.elapsed().as_secs_f32();
+        let overrun = seconds > budget && frames > 0;
+        self.timing.callbacks = self.timing.callbacks.saturating_add(1);
+        self.timing.worst_ms = self.timing.worst_ms.max(seconds * 1000.0);
+        self.timing.processing_overruns = self
+            .timing
+            .processing_overruns
+            .saturating_add(u32::from(overrun));
+        self.timing.delivery_gaps = self
+            .timing
+            .delivery_gaps
+            .saturating_add(u32::from(delivery_gap));
+        self.timing.late_blocks = self
+            .timing
+            .late_blocks
+            .saturating_add(u32::from(overrun || delivery_gap));
+        if budget > 0.0 {
+            self.timing.cpu += 0.07 * (seconds * 100.0 / budget - self.timing.cpu);
+        }
+        if let Some((status, wave, timeline)) = probe {
             let _ = self.monitor.push(Probe {
-                status: self.engine.status(),
+                status,
                 wave,
                 timeline,
                 metrics: Metrics {
-                    cpu: self.smoothed_cpu,
-                    worst_ms: self.worst_ms,
-                    late_blocks: self.late,
                     stream_errors: self.errors.load(Relaxed),
-                    latency_ms: ms as f32,
+                    latency_ms: (hardware_latency.unwrap_or(f64::from(budget)) * 1000.0) as f32,
                     frames,
+                    ..self.timing
                 },
             });
         }
@@ -303,20 +317,11 @@ impl Audio {
                     wave: [0.0; SCOPE],
                     wave_head: 0,
                     elapsed: rate as usize / 24,
-                    smoothed_cpu: 0.0,
-                    worst_ms: 0.0,
-                    late: 0,
+                    timing: Metrics::default(),
                     previous: None,
                     mic_enabled,
                 };
-                let initial_metrics = Metrics {
-                    cpu: 0.0,
-                    worst_ms: 0.0,
-                    late_blocks: 0,
-                    stream_errors: 0,
-                    latency_ms: 0.0,
-                    frames: 0,
-                };
+                let initial_metrics = Metrics::default();
                 match device {
                     Ok((device, config, format, mut info)) => {
                         let capture = if settings.input {
@@ -510,27 +515,45 @@ impl Audio {
     }
 }
 
-pub fn diagnose(path: &std::path::Path) -> Result<()> {
-    let mut project = Project {
-        volume: 0.28,
-        ..Project::default()
+pub fn diagnose(
+    path: &std::path::Path,
+    load_seconds: Option<u64>,
+    buffer: Option<u32>,
+) -> Result<()> {
+    let stress = load_seconds.is_some();
+    let target_voices = if stress { 32 } else { 3 };
+    let mut project = if stress {
+        aether_engine::diagnostics::polyphony_project()
+    } else {
+        Project {
+            live: aether_engine::presets::factory()[0].patch,
+            ..Project::default()
+        }
     };
-    project.live = aether_engine::presets::factory()[0].patch;
+    project.volume = if stress { 0.16 } else { 0.28 };
     let run = (|| {
-        let audio = Audio::start(Settings::default(), project)?;
+        let audio = Audio::start(
+            Settings {
+                buffer,
+                ..Settings::default()
+            },
+            project,
+        )?;
         let initial = audio.telemetry()?;
         if let Some(error) = initial.device.error {
             return Err(error);
         }
         audio.send(Command::Play { enabled: true })?;
-        for (id, note) in [48, 55, 62].into_iter().enumerate() {
-            audio.send(Command::NoteOn {
-                note,
-                velocity: 0.6,
-                id: id as u32 + 1,
-            })?;
+        if !stress {
+            for (id, note) in [48, 55, 62].into_iter().enumerate() {
+                audio.send(Command::NoteOn {
+                    note,
+                    velocity: 0.6,
+                    id: id as u32 + 1,
+                })?;
+            }
         }
-        let deadline = Instant::now() + Duration::from_secs(8);
+        let deadline = Instant::now() + Duration::from_secs(load_seconds.unwrap_or(8));
         let mut peak = 0.0_f32;
         let mut occupied = 0;
         let mut max_cpu = 0.0_f32;
@@ -547,7 +570,8 @@ pub fn diagnose(path: &std::path::Path) -> Result<()> {
         Ok::<_, String>(serde_json::json!({
             "device": end.device, "metrics": end.metrics, "transport_beats": end.status.transport.beat,
             "maximum_cpu_percent": max_cpu, "active_voices": occupied, "measured_peak": peak,
-            "signal_in_output_callback": peak > 0.001 && occupied == 3 && end.metrics.frames > 0
+            "target_voices": target_voices,
+            "signal_in_output_callback": peak > 0.001 && occupied == target_voices && end.metrics.frames > 0
         }))
     })();
     let result = match &run {

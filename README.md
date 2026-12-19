@@ -2,6 +2,8 @@
 
 Sintetizador atmosférico y estación de loops de ocho pistas para Windows 11 x64. El motor Rust procesa audio en WASAPI mediante CPAL. La interfaz Tauri funciona con WebView2 y no necesita conexión para tocar, grabar, guardar o exportar.
 
+La [wiki de uso](docs/wiki.md) explica los atajos, el diseño de sonidos y la grabación de loops.
+
 ## Tocar y grabar
 
 - Toca con **A S D F G H J K L** y usa **W E T Y U O P** para los sostenidos. **Z / X** baja o sube la octava. **Espacio** activa el sustain. La asignación usa posiciones físicas y admite teclados españoles e ingleses.
@@ -30,8 +32,9 @@ La primera compilación descarga dependencias de Cargo, npm y el empaquetador NS
 ```powershell
 cargo run --release --locked -p aether-engine --example soak -- 180
 Start-Process -FilePath .\target\release\aether-synth.exe -ArgumentList '--diagnose','.\wasapi.json' -Wait -PassThru -WindowStyle Hidden
+Start-Process -FilePath .\target\release\aether-synth.exe -ArgumentList '--diagnose-load','.\wasapi-32.json','30' -Wait -PassThru -WindowStyle Hidden
 ```
 
-El diagnóstico reproduce un acorde breve en la salida predeterminada y mide señal en el callback, latencia estimada, carga y bloques tardíos. Un bloque tardío indica retraso observado o tiempo de proceso por encima del presupuesto. CPAL no expone un contador universal de interrupciones físicas. La escucha en los altavoces o auriculares y la prueba de un controlador MIDI requieren ese hardware.
+El primer diagnóstico reproduce un acorde en la salida predeterminada. El segundo reproduce ocho pistas hasta alcanzar 32 voces. Después de la duración puedes indicar el búfer que se solicita al dispositivo. Ambos miden señal, latencia estimada y carga. Las métricas separan el tiempo fuera del presupuesto del callback de las pausas al recibir callbacks. CPAL no expone un contador universal de interrupciones físicas. La escucha en los altavoces o auriculares y la prueba de un controlador MIDI requieren ese hardware.
 
 El panel **Audio / MIDI** permite solicitar 44,1 o 48 kHz, otras tasas anunciadas y tamaños de búfer admitidos. La salida predeterminada suele ser la opción más compatible. La duración máxima de audio por pista es de 1.152.000 muestras estéreo, equivalente a 24 segundos a 48 kHz. La grabación por eventos admite hasta 2048 notas y 2048 cambios de automatización por pista.

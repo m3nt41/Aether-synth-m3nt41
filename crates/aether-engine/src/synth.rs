@@ -268,6 +268,7 @@ pub(crate) struct Synth {
     filter_g: f32,
     damping: f32,
     filter_norm: f32,
+    unison_coefficients: (usize, f32, f32),
     detune: [f32; 4],
     pans: [[f32; 2]; 4],
 }
@@ -294,6 +295,7 @@ impl Synth {
             filter_g: 0.0,
             damping: 1.0,
             filter_norm: 1.0,
+            unison_coefficients: (0, 0.0, 0.0),
             detune: [1.0; 4],
             pans: [[0.707; 2]; 4],
         }
@@ -317,12 +319,16 @@ impl Synth {
         self.active_bits.count_ones() as usize
     }
     pub fn last_age(&self) -> Option<(bool, u64, usize)> {
-        self.voices
-            .iter()
-            .enumerate()
-            .filter(|(_, v)| v.env.active())
-            .map(|(i, v)| (v.gate, v.age, i))
-            .min()
+        let mut active = self.active_bits;
+        let mut oldest = None;
+        while active != 0 {
+            let index = active.trailing_zeros() as usize;
+            active &= active - 1;
+            let voice = &self.voices[index];
+            let candidate = (voice.gate, voice.age, index);
+            oldest = Some(oldest.map_or(candidate, |previous| candidate.min(previous)));
+        }
+        oldest
     }
     pub fn kill_voice(&mut self, index: usize) {
         if let Some(voice) = self.voices.get_mut(index) {
@@ -478,15 +484,22 @@ impl Synth {
             self.filter_g = (std::f32::consts::PI * cutoff / rate).tan();
             self.damping = 1.9 - 1.78 * self.patch.get(P::Resonance);
             self.filter_norm = (1.0 + self.filter_g * (self.filter_g + self.damping)).recip();
-            for i in 0..count {
-                let position = if count == 1 {
-                    0.0
-                } else {
-                    2.0 * i as f32 / (count - 1) as f32 - 1.0
-                };
-                self.detune[i] = (position * self.patch.get(P::Detune) / 1200.0).exp2();
-                let angle = (1.0 + position * self.patch.get(P::Spread)) * TAU / 8.0;
-                self.pans[i] = [angle.cos(), angle.sin()];
+        }
+        if self.clock == 1 || count != self.unison_coefficients.0 {
+            let detune = self.patch.get(P::Detune);
+            let spread = self.patch.get(P::Spread);
+            if self.unison_coefficients != (count, detune, spread) {
+                self.unison_coefficients = (count, detune, spread);
+                for i in 0..count {
+                    let position = if count == 1 {
+                        0.0
+                    } else {
+                        2.0 * i as f32 / (count - 1) as f32 - 1.0
+                    };
+                    self.detune[i] = (position * detune / 1200.0).exp2();
+                    let angle = (1.0 + position * spread) * TAU / 8.0;
+                    self.pans[i] = [angle.cos(), angle.sin()];
+                }
             }
         }
         let p = &self.patch;

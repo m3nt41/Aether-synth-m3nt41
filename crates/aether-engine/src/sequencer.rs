@@ -129,6 +129,7 @@ struct Lane {
     audio_undo: bool,
     pending: [Option<Playback>; 128],
     next_off: f64,
+    next_event: f64,
     note_index: usize,
     auto_index: usize,
     cycle: i64,
@@ -161,6 +162,7 @@ impl Lane {
             audio_undo: false,
             pending: [None; 128],
             next_off: f64::INFINITY,
+            next_event: f64::INFINITY,
             note_index: 0,
             auto_index: 0,
             cycle: -1,
@@ -198,6 +200,7 @@ impl Lane {
         self.effects.param(param, value);
     }
     fn reset_cursor(&mut self, beat: f64) {
+        self.next_event = f64::NEG_INFINITY;
         let local = (beat + EPSILON).rem_euclid(self.length());
         self.cycle = ((beat + EPSILON) / self.length()).floor() as i64;
         self.note_index = self
@@ -218,6 +221,7 @@ impl Lane {
         self.synth.release_all();
         self.pending.fill(None);
         self.next_off = f64::INFINITY;
+        self.next_event = f64::INFINITY;
         self.cycle = -1;
     }
     fn sample(&mut self, beat: f64, playing: bool, bpm: f32) -> [f32; 2] {
@@ -841,7 +845,8 @@ impl Engine {
             lane.note_index = 0;
             lane.auto_index = 0;
         }
-        let local = (beat - cycle as f64 * length).max(0.0);
+        let cycle_start = cycle as f64 * length;
+        let local = (beat - cycle_start).max(0.0);
         while let Some(point) = lane
             .clip
             .automation
@@ -865,10 +870,21 @@ impl Engine {
                 self.id = self.id.wrapping_add(1);
                 self.age = self.age.wrapping_add(1);
                 lane.synth.on(event.note, event.velocity, self.id, self.age);
-                let end = cycle as f64 * length + event.beat + event.duration;
+                let end = cycle_start + event.beat + event.duration;
                 lane.next_off = lane.next_off.min(end);
                 *slot = Some(Playback { id: self.id, end });
                 added = true;
+            }
+        }
+        // Revisit the cursor only for a note, automation point, or loop boundary.
+        lane.next_event = lane.next_off;
+        if !lane.clip.notes.is_empty() || !lane.clip.automation.is_empty() {
+            lane.next_event = lane.next_event.min(cycle_start + length);
+            if let Some(note) = lane.clip.notes.get(lane.note_index) {
+                lane.next_event = lane.next_event.min(cycle_start + note.beat);
+            }
+            if let Some(point) = lane.clip.automation.get(lane.auto_index) {
+                lane.next_event = lane.next_event.min(cycle_start + point.beat);
             }
         }
         if added {
@@ -894,10 +910,7 @@ impl Engine {
             }
             if self.beat + EPSILON >= 0.0 {
                 for track in 0..TRACKS {
-                    if !self.lanes[track].clip.notes.is_empty()
-                        || !self.lanes[track].clip.automation.is_empty()
-                        || self.lanes[track].next_off.is_finite()
-                    {
+                    if self.lanes[track].next_event <= self.beat + EPSILON {
                         self.sequence_lane(track);
                     }
                 }
@@ -988,5 +1001,9 @@ impl Engine {
                 .iter()
                 .map(|lane| lane.synth.active())
                 .sum::<usize>();
+    }
+
+    pub fn active_voice_count(&self) -> usize {
+        self.voices
     }
 }
