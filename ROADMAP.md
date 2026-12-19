@@ -70,3 +70,9 @@ WebView2 y Node 24 estaban presentes. Se instaló Rust estable en `.toolchain` s
 
 - La [release para Windows x64](https://github.com/m3nt41/Aether-synth-m3nt41/releases/tag/v0.1.1) incluye el portable, el instalador NSIS y `SHA256SUMS.txt`.
 - Se verificaron los metadatos de versión de ambos archivos, se extrajo el ejecutable del NSIS y pasaron las 18 pruebas automatizadas. El portable y el ejecutable extraído mantuvieron 32 voces a 48 kHz en WASAPI, con máximos de 4,29 y 5,01 ms sobre un presupuesto de 10 ms. Ninguno registró bloques fuera de presupuesto, pausas ni errores del dispositivo.
+
+## Demo web
+
+- La [demo de GitHub Pages](https://m3nt41.github.io/Aether-synth-m3nt41/) comparte el teclado y los controles de sonido con la edición de Windows. El motor Rust se compila a WebAssembly y genera audio estéreo a 48 kHz desde AudioWorklet con bloques preasignados. Incluye los 15 presets de fábrica y 16 voces.
+- La comprobación del binario web verifica los 15 presets, el pedal, las pulsaciones breves y Panic. En Edge se verificaron la carga desde la ruta de un sitio de proyecto de GitHub Pages, la señal al pulsar **A**, el ajuste de una perilla y el silencio tras **Panic**. También se comprobó el ancho de la interfaz con un viewport móvil de 390 píxeles.
+- Pasaron formato, Clippy nativo y WebAssembly, las 18 pruebas de Rust y las compilaciones de escritorio y web. GitHub Actions compila, ejecuta la comprobación web y publica en Pages.

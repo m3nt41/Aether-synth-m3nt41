@@ -31,7 +31,7 @@ function spectrum(samples: number[]) {
   return Array.from({ length: n >> 1 }, (_, i) => 2 * Math.hypot(real[i], imag[i]) / n)
 }
 
-export function Signal({ data, fft }: { data: Telemetry | null; fft: boolean }) {
+export function Signal({ data, fft }: { data: Pick<Telemetry, 'wave'> | null; fft: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current

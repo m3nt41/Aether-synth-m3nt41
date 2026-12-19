@@ -1,0 +1,36 @@
+html, body, #root { height: auto; min-height: 100%; overflow: visible; }
+
+.web-demo {
+  width: min(1450px, 100%);
+  height: auto;
+  padding-bottom: 22px;
+  gap: 12px;
+  outline: none;
+}
+.web-demo .topbar { justify-content: space-between; }
+.web-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: end; }
+.web-actions .primary { min-height: 33px; }
+.web-demo .preset-list { max-height: 254px; }
+.web-demo .keys { height: clamp(58px, 10vw, 105px); }
+.web-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7px 14px; padding-inline: 3px; color: var(--muted); font-size: 11px; }
+.web-footer strong, .web-footer a { color: #dcc8ff; }
+.web-footer a { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 950px) {
+  .web-demo .workbench { grid-template-columns: 155px minmax(0, 1fr); }
+  .web-demo .monitor { grid-column: 1 / -1; min-height: 0; }
+  .web-demo .monitor .envelope-view { display: none; }
+  .web-demo .piano-head { flex-wrap: wrap; }
+  .web-demo .piano-options { flex-wrap: wrap; }
+}
+@media (max-width: 620px) {
+  .web-demo .topbar { flex-wrap: wrap; }
+  .web-demo .wordmark { min-width: 0; }
+  .web-demo .workbench { grid-template-columns: minmax(0, 1fr); }
+  .web-demo .presets, .web-demo .designer { min-height: 0; }
+  .web-demo .preset-list { display: flex; max-height: none; overflow-x: auto; }
+  .web-demo .preset-list button { width: auto; }
+  .web-demo .modules { grid-template-columns: minmax(0, 1fr); }
+  .web-demo .modules section + section { border-left: 0; border-top: 1px solid var(--edge); }
+  .web-demo .key small { display: none; }
+}

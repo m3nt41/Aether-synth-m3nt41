@@ -29,7 +29,7 @@ type Scale = keyof typeof scales
 type Send = (kind: string, fields?: Record<string, unknown>) => Promise<void>
 
 export function Keyboard({ send, locked, inputReset, toggleTransport }: {
-  send: Send; locked: boolean; inputReset: number; toggleTransport: () => void
+  send: Send; locked: boolean; inputReset: number; toggleTransport?: () => void
 }) {
   const [octave, setOctave] = useState(4)
   const [velocity, setVelocity] = useState(.78)
@@ -123,6 +123,7 @@ export function Keyboard({ send, locked, inputReset, toggleTransport }: {
       if (editingText || (target instanceof HTMLElement && (/^(SELECT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable))) return
       if (controls.current.locked) return
       if (code === 'Space') {
+        if (!controls.current.toggleTransport) return
         event.preventDefault()
         event.stopPropagation()
         if (!event.repeat) controls.current.toggleTransport()

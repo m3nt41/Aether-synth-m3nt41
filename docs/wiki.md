@@ -1,5 +1,9 @@
 # Guía de AETHER SYNTH
 
+## Toca desde el navegador
+
+Abre la [demo web](https://m3nt41.github.io/Aether-synth-m3nt41/), elige un preset y pulsa **Activar sonido**. Puedes tocar con las teclas de tu PC o con el piano en pantalla. **Z / X** cambia la octava y **C** usa el pedal momentáneo. Las perillas se restablecen con doble clic o su botón **↶**. Para grabar loops, guardar proyectos o exportar WAV, usa la edición de Windows.
+
 ## Toca tu primer sonido
 
 1. Abre el portable o instala AETHER SYNTH desde la [release para Windows](https://github.com/m3nt41/Aether-synth-m3nt41/releases/latest). La aplicación usa WebView2 y funciona sin conexión una vez instalado.

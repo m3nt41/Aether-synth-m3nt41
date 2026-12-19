@@ -2,6 +2,8 @@
 
 Sintetizador atmosférico y estación de loops de ocho pistas para Windows 11 x64. El motor Rust procesa audio en WASAPI mediante CPAL. La interfaz Tauri funciona con WebView2 y no necesita conexión para tocar, grabar, guardar o exportar.
 
+[**▶ Probar en el navegador**](https://m3nt41.github.io/Aether-synth-m3nt41/). Pulsa **Activar sonido** y toca con el teclado de tu PC o con las teclas en pantalla. La demo incluye los 15 presets de fábrica, las perillas y los efectos del sintetizador.
+
 ![AETHER SYNTH en Windows con el preset Celestial Drift, la Loop Station y el teclado](docs/aether-synth-windows.png)
 
 La [wiki de uso](docs/wiki.md) explica los atajos, el diseño de sonidos y la grabación de loops.
@@ -37,6 +39,8 @@ npm.cmd run tauri -- build --bundles nsis
 ```
 
 La primera compilación descarga dependencias de Cargo, npm y el empaquetador NSIS. El ejecutable portable y el instalador se generan en `target/release` y `target/release/bundle/nsis`. El instalador es sin conexión cuando Windows ya dispone de WebView2.
+
+Para compilar la demo web tras `npm ci`, añade el objetivo con `rustup target add wasm32-unknown-unknown` y ejecuta `npm run build:web`. GitHub Pages publica el contenido de `dist-web`.
 
 ## Verificación de audio
 
