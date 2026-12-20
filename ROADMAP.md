@@ -88,3 +88,9 @@ WebView2 y Node 24 estaban presentes. Se instaló Rust estable en `.toolchain` s
 - En Edge se verificó que **Contenido** se cierra al hacer clic a la izquierda del selector y sigue permitiendo elegir una pista con el teclado.
 - Con respuestas simuladas del puente de escritorio se verificaron la cancelación al elegir el destino, el indicador durante el renderizado, la recuperación ante un error y la confirmación con el nombre del WAV tras guardarlo. Pasó la compilación TypeScript/Vite y se generó el portable Release de Windows.
 - **Elegir destino** propone el primer nombre libre de la serie `Aether.wav`, `Aether(1).wav`, `Aether(2).wav` en la última carpeta elegida durante la sesión. La primera sugerencia usa el Escritorio de Windows. Se verificó el nombre libre con archivos y carpetas existentes y, en Edge con el puente simulado, que la sugerencia llega al diálogo Guardar. Pasaron formato, Clippy, 21 pruebas de Rust y la compilación TypeScript/Vite.
+
+## Release v0.1.2
+
+- El [paquete para Windows x64](https://github.com/m3nt41/Aether-synth-m3nt41/releases/tag/v0.1.2) reúne el portable, el instalador NSIS y `SHA256SUMS.txt`.
+- El portable, el instalador y el ejecutable extraído del NSIS declaran la versión 0.1.2. Los dos ejecutables de la aplicación son x64 y coinciden byte a byte salvo por la marca NSIS. Pasaron formato, Clippy, las 21 pruebas de Rust y las compilaciones de escritorio y web. La comprobación web cubrió los 15 presets, sustain, pulsaciones breves y Panic.
+- El portable y el ejecutable extraído completaron ocho segundos de diagnóstico por WASAPI a 48 kHz con 32 voces, señal de salida y cero callbacks tardíos o errores de dispositivo.

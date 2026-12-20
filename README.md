@@ -12,8 +12,8 @@ AETHER SYNTH se distribuye bajo la [licencia MIT](LICENSE).
 
 ## Descargar para Windows
 
-- [Portable v0.1.1](https://github.com/m3nt41/Aether-synth-m3nt41/releases/download/v0.1.1/Aether-Synth-0.1.1-x64.exe). Descarga el `.exe` y ábrelo directamente.
-- [Instalador v0.1.1](https://github.com/m3nt41/Aether-synth-m3nt41/releases/download/v0.1.1/Aether-Synth-0.1.1-x64-setup.exe). Instala la app y crea un acceso en el menú Inicio.
+- [Portable v0.1.2](https://github.com/m3nt41/Aether-synth-m3nt41/releases/download/v0.1.2/Aether-Synth-0.1.2-x64.exe). Descarga el `.exe` y ábrelo directamente.
+- [Instalador v0.1.2](https://github.com/m3nt41/Aether-synth-m3nt41/releases/download/v0.1.2/Aether-Synth-0.1.2-x64-setup.exe). Instala la app y crea un acceso en el menú Inicio.
 
 Ambas opciones necesitan [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section), normalmente incluido en Windows 11. Rust, Node.js y MSVC solo hacen falta para compilar el código. Los ejecutables de esta release están sin firma digital y [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) puede mostrar un aviso de reputación.
 
