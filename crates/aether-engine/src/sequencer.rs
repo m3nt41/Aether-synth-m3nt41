@@ -608,10 +608,21 @@ impl Engine {
         lane.can_undo = true;
         lane.reset_cursor(self.beat);
     }
+    fn finish_take(&mut self) {
+        self.end_record();
+        self.silence_live();
+        self.live_cut.begin(self.rate.div_ceil(200));
+    }
     pub fn finish_playback(&mut self) {
         self.playing = false;
         for lane in &mut self.lanes {
             lane.stop();
+        }
+    }
+    pub(crate) fn finish_render(&mut self) {
+        self.finish_playback();
+        for lane in &mut self.lanes {
+            lane.effects.thaw();
         }
     }
     fn silence_live(&mut self) {
@@ -887,9 +898,7 @@ impl Engine {
                 if self.recorder.as_ref().is_some_and(|rec| !rec.started) {
                     self.stop_transport(true);
                 } else if self.recorder.is_some() {
-                    self.end_record();
-                    self.silence_live();
-                    self.live_cut.begin(self.rate.div_ceil(200));
+                    self.finish_take();
                 }
             }
             Command::Undo { track }
@@ -1045,7 +1054,7 @@ impl Engine {
                     {
                         self.record_full |= rec.mode == RecordMode::Audio
                             && self.take.audio.len() == AUDIO_CAPACITY;
-                        self.end_record();
+                        self.finish_take();
                     }
                 }
             }

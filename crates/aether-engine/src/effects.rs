@@ -144,6 +144,9 @@ impl Effects {
     pub fn param(&mut self, param: P, value: f32) {
         self.target.set(param, value);
     }
+    pub fn thaw(&mut self) {
+        self.target.freeze = false;
+    }
     pub fn reset(&mut self) {
         for line in self
             .delay

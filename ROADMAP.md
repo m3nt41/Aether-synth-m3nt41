@@ -76,3 +76,15 @@ WebView2 y Node 24 estaban presentes. Se instaló Rust estable en `.toolchain` s
 - La [demo de GitHub Pages](https://m3nt41.github.io/Aether-synth-m3nt41/) comparte el teclado y los controles de sonido con la edición de Windows. El motor Rust se compila a WebAssembly y genera audio estéreo a 48 kHz desde AudioWorklet con bloques preasignados. Incluye los 15 presets de fábrica y 16 voces.
 - La comprobación del binario web verifica los 15 presets, el pedal, las pulsaciones breves y Panic. En Edge se verificaron la carga desde la ruta de un sitio de proyecto de GitHub Pages, la señal al pulsar **A**, el ajuste de una perilla y el silencio tras **Panic**. También se comprobó el ancho de la interfaz con un viewport móvil de 390 píxeles.
 - Pasaron formato, Clippy nativo y WebAssembly, las 18 pruebas de Rust y las compilaciones de escritorio y web. GitHub Actions compila, ejecuta la comprobación web y publica en Pages.
+
+## Fidelidad de las tomas y del WAV
+
+- Al completar el ciclo de **Notas** o **Audio directo**, el motor guarda la toma y corta el instrumento en vivo con el mismo fundido de 5 ms que usa **Finalizar**. Una prueba confirma que una nota sostenida deja de oírse al terminar el ciclo cuando la pista está silenciada.
+- El render WAV conserva **Freeze** durante los compases elegidos y deja decaer la reverberación al empezar la cola. Una toma de cuatro compases con tres notas de **Beyond Time**, a 80 BPM con entrada y rejilla de 1/16, conserva sus tres eventos. El PCM de los 12 segundos del loop coincide muestra a muestra con la reproducción del clip a 48 kHz.
+- La interfaz identifica **Audio directo** para registrar la señal del instrumento y aclara que la cola puede ampliar la duración del WAV. Pasaron formato, Clippy, 20 pruebas del workspace y la compilación TypeScript/Vite. Se compiló el portable Release de Windows.
+
+## Diálogo de exportación
+
+- En Edge se verificó que **Contenido** se cierra al hacer clic a la izquierda del selector y sigue permitiendo elegir una pista con el teclado.
+- Con respuestas simuladas del puente de escritorio se verificaron la cancelación al elegir el destino, el indicador durante el renderizado, la recuperación ante un error y la confirmación con el nombre del WAV tras guardarlo. Pasó la compilación TypeScript/Vite y se generó el portable Release de Windows.
+- **Elegir destino** propone el primer nombre libre de la serie `Aether.wav`, `Aether(1).wav`, `Aether(2).wav` en la última carpeta elegida durante la sesión. La primera sugerencia usa el Escritorio de Windows. Se verificó el nombre libre con archivos y carpetas existentes y, en Edge con el puente simulado, que la sugerencia llega al diálogo Guardar. Pasaron formato, Clippy, 21 pruebas de Rust y la compilación TypeScript/Vite.

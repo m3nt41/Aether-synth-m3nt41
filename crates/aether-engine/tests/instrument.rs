@@ -581,6 +581,47 @@ fn count_in_audio_capture_and_undo() {
 }
 
 #[test]
+fn automatic_take_end_cuts_the_live_instrument_even_with_a_held_note() {
+    let mut project = Project {
+        bpm: 250.0,
+        live: dry(),
+        ..Project::default()
+    };
+    project.tracks[0].bars = 1;
+    project.tracks[0].mute = true;
+    project.tracks[0].patch = project.live;
+
+    for mode in [RecordMode::Notes, RecordMode::Audio] {
+        let rate = 8_000;
+        let mut engine = Engine::new(rate, &project);
+        engine.command(Command::RecordMonitored {
+            track: 0,
+            mode,
+            count_in: 0,
+            grid: 0.0,
+        });
+        engine.command(Command::NoteOn {
+            note: 60,
+            velocity: 0.8,
+            id: 1,
+        });
+        let cycle = render_frames(project.bpm, 1, rate) as usize;
+        assert!(advance(&mut engine, cycle) > 0.01);
+        advance(&mut engine, 64);
+        assert!(engine.status().transport.playing);
+        assert!(engine.status().transport.recording.is_none());
+        assert_eq!(advance(&mut engine, 64), 0.0);
+        if mode == RecordMode::Audio {
+            assert_eq!(engine.audio(0).len(), cycle);
+            assert!(engine.audio(0).iter().any(|frame| frame[0].abs() > 0.01));
+        } else {
+            assert_eq!(engine.notes(0).len(), 1);
+            assert!((engine.notes(0)[0].duration - 4.0).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
 fn patches_round_trip_and_all_factory_presets_generate_finite_output() {
     let mut engine = Engine::new(48_000, &Project::default());
     let mut levels = Vec::new();
@@ -640,6 +681,72 @@ fn wav_contains_stereo_pcm_and_rendered_tail() {
         .max()
         .unwrap();
     assert!(peak > 1000);
+    drop(wav);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn four_bar_beyond_time_take_exports_the_same_samples_as_clip_playback() {
+    let mut patch = factory()
+        .into_iter()
+        .find(|preset| preset.name == "Beyond Time")
+        .unwrap()
+        .patch;
+    patch.freeze = true;
+    let mut project = Project {
+        bpm: 80.0,
+        live: patch,
+        ..Project::default()
+    };
+    project.tracks[0].patch = patch;
+    let rate = 48_000;
+    let mut recorder = Engine::new(rate, &project);
+    recorder.command(Command::RecordMonitored {
+        track: 0,
+        mode: RecordMode::Notes,
+        count_in: 1,
+        grid: 0.25,
+    });
+    let beat = rate as usize * 60 / project.bpm as usize;
+    advance(&mut recorder, 4 * beat);
+    for (id, note, hold, gap) in [(1, 60, 23, 2), (2, 62, 17, 3), (3, 64, 13, 6)] {
+        recorder.command(Command::NoteOn {
+            note,
+            velocity: 0.78,
+            id,
+        });
+        advance(&mut recorder, hold * beat / 4);
+        recorder.command(Command::NoteOff { id });
+        advance(&mut recorder, gap * beat / 4);
+    }
+    advance(&mut recorder, 1);
+    project.tracks[0].notes = recorder.notes(0).to_vec();
+    let notes: Vec<_> = project.tracks[0]
+        .notes
+        .iter()
+        .map(|event| (event.note, event.beat, event.duration))
+        .collect();
+    assert_eq!(
+        notes,
+        [(60, 0.0, 5.75), (62, 6.25, 4.25), (64, 11.25, 3.25)]
+    );
+
+    let path = std::env::temp_dir().join(format!("aether-four-bars-{}.wav", std::process::id()));
+    export_wav(&path, &project, 4, None).unwrap();
+    let mut wav = hound::WavReader::open(&path).unwrap();
+    let frames = render_frames(project.bpm, 4, rate);
+    assert!(u64::from(wav.duration()) > frames);
+    let mut playback = Engine::new(rate, &project);
+    playback.command(Command::Play { enabled: true });
+    let mut samples = wav.samples::<i32>();
+    for _ in 0..frames {
+        for sample in playback.sample([0.0; 2]) {
+            assert_eq!(
+                samples.next().unwrap().unwrap(),
+                (sample * 8_388_607.0).round() as i32
+            );
+        }
+    }
     drop(wav);
     std::fs::remove_file(path).unwrap();
 }

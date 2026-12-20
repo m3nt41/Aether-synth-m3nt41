@@ -101,12 +101,14 @@ function App() {
   const [midiList, setMidiList] = useState<string[]>([])
   const [barsOut, setBarsOut] = useState(4)
   const [stem, setStem] = useState<number | null>(null)
+  const [exportPhase, setExportPhase] = useState<'destination' | 'rendering' | null>(null)
   const [destination, setDestination] = useState(0)
   const [draft, setDraft] = useState<{ track: number; patch: Patch; presetBase?: Patch; name?: string } | null>(null)
   const [inputReset, setInputReset] = useState(0)
   const [arming, setArming] = useState(false)
   const draftTimeout = useRef<number>(0)
   const recordRequest = useRef<{ exit?: RecordExit } | null>(null)
+  const lastWavPath = useRef<string | null>(null)
 
   const syncLibrary = useCallback(async () => setLibrary(await invoke<Library>('library')), [])
   const tellError = useCallback((error: unknown) => { setError(String(error)); setMessage('') }, [])
@@ -203,6 +205,21 @@ function App() {
       }
     }
   }
+  async function saveWav() {
+    setExportPhase('destination')
+    try {
+      const defaultPath = await invoke<string>('suggest_wav_path', { lastPath: lastWavPath.current })
+      const path = await save({ defaultPath, filters: wavFilter })
+      if (!path) return
+      lastWavPath.current = path
+      setExportPhase('rendering')
+      await invoke('render', { path, bars: barsOut, track: stem })
+      setDialog(null)
+      setMessage(`WAV guardado · ${path.split(/[\\/]/).pop()}`)
+    } finally {
+      setExportPhase(null)
+    }
+  }
   async function openAudio() {
     setDialog('audio')
     const found = await Promise.allSettled([invoke<string[]>('audio_devices'), invoke<string[]>('midi_devices')])
@@ -271,7 +288,7 @@ function App() {
       <button className="panic" onClick={() => exitRecording('panic')} title="Detener y silenciar de inmediato">PANIC</button>
     </header>
 
-    {(error || message || data?.device.error || transport?.record_full) && <div className="notification" role="status">
+    {(error || message || data?.device.error || transport?.record_full) && <div className={`notification${message && !error ? ' success' : ''}`} role="status">
       <span>{error || message || (transport?.record_full ? 'La grabación alcanzó el límite del clip.' : data?.device.error)}</span>
       {(error || message) && <button aria-label="Cerrar aviso" onClick={() => { setError(''); setMessage('') }}>×</button>}
     </div>}
@@ -328,8 +345,8 @@ function App() {
           <Switch on={!!transport?.metronome} toggle={() => void event('metronome', { enabled: !transport?.metronome })}>Metrónomo</Switch>
         </div>
         <div className="record-options">
-          <label>Modo <select disabled={recording || arming} value={mode} onChange={event => setMode(event.target.value as Mode)}><option value="notes">Notas</option><option value="overdub">Overdub</option><option value="audio">Audio</option></select></label>
-          <label>Entrada <select disabled={recording || arming} value={countIn} onChange={event => setCountIn(+event.target.value)}>{[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>{value} compás{value !== 1 ? 'es' : ''}</option>)}</select></label>
+          <label title="Notas guarda eventos editables. Audio directo captura el sonido del instrumento en vivo, incluidos el pitch y los efectos.">Modo <select disabled={recording || arming} value={mode} onChange={event => setMode(event.target.value as Mode)}><option value="notes">Notas</option><option value="overdub">Overdub</option><option value="audio">Audio directo</option></select></label>
+          <label title="Compases de cuenta antes de empezar a grabar">Entrada <select disabled={recording || arming} value={countIn} onChange={event => setCountIn(+event.target.value)}>{[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>{value} compás{value !== 1 ? 'es' : ''}</option>)}</select></label>
           <label>Rejilla <select disabled={recording || arming || mode === 'audio'} value={grid} onChange={event => setGrid(+event.target.value)}><option value="0">Libre</option><option value={.25}>1/16</option><option value={.5}>1/8</option><option value="1">1/4</option></select></label>
         </div>
       </div>
@@ -415,16 +432,21 @@ function App() {
             setDialog(null)
           })}>Cambiar nombre</button>}
           {dialog === 'export' && <>
-            <label>Contenido <select autoFocus value={stem ?? ''} onChange={event => setStem(event.target.value === '' ? null : +event.target.value)}><option value="">Mezcla completa</option>{trackNames.map((item, i) => <option key={i} value={i}>{item}</option>)}</select></label>
-            <label>Duración (compases) <input type="number" min="1" max="128" value={barsOut} onChange={event => setBarsOut(+event.target.value)} /></label>
-            <small>48 kHz, estéreo, 24 bit. Incluye las colas de efectos.</small>
-            <button className="primary" disabled={busy || barsOut < 1 || barsOut > 128 || !Number.isInteger(barsOut)} onClick={() => void task(async () => {
-              const path = await save({ defaultPath: 'Aether.wav', filters: wavFilter })
-              if (!path) return
-              await invoke('render', { path, bars: barsOut, track: stem })
-              setDialog(null)
-              setMessage('WAV exportado')
-            })}>{busy ? 'Renderizando…' : 'Elegir destino'}</button>
+            <div className="dialog-field">
+              <span id="export-content">Contenido</span>
+              <select autoFocus aria-labelledby="export-content" disabled={busy} value={stem ?? ''} onChange={event => setStem(event.target.value === '' ? null : +event.target.value)}>
+                <option value="">Mezcla completa</option>
+                {trackNames.map((item, i) => <option key={i} value={i}>{item}</option>)}
+              </select>
+            </div>
+            <label>Duración (compases) <input type="number" min="1" max="128" disabled={busy} value={barsOut} onChange={event => setBarsOut(+event.target.value)} /></label>
+            <small>48 kHz, estéreo, 24 bit. Las colas de efectos de las notas pueden alargar el WAV más allá de los compases elegidos.</small>
+            <button className="primary export-action" aria-busy={exportPhase === 'rendering'}
+              disabled={busy || barsOut < 1 || barsOut > 128 || !Number.isInteger(barsOut)} onClick={() => void task(saveWav)}>
+              {exportPhase === 'rendering' && <span className="export-spinner" aria-hidden="true" />}
+              <span>{exportPhase === 'rendering' ? 'Renderizando y guardando…' : exportPhase === 'destination' ? 'Elige dónde guardar…' : 'Elegir destino…'}</span>
+            </button>
+            <span className="sr-only" role="status">{exportPhase === 'rendering' ? 'Renderizando y guardando el WAV.' : ''}</span>
           </>}
           {dialog === 'clear' && <><p>Se eliminarán las notas, automatizaciones y el audio de {trackNames[focusTrack] ?? 'la pista'}.</p>
             <button className="primary danger" onClick={() => { void event('clear', { track: focusTrack }); setDialog(null) }}>Vaciar pista</button></>}

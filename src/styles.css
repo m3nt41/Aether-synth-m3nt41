@@ -52,6 +52,7 @@ h1, h2, h3, p { margin: 0; }
 .led.fault { background: #ef8c9b; box-shadow: 0 0 10px #ef8c9b60; }
 .panic { font: 10px var(--mono); letter-spacing: .1em; color: #f2a2b5; border-color: #6a3954; background: #241625; }
 .notification { display: flex; align-items: center; justify-content: space-between; color: #f2c4cf; background: #29172a; border: 1px solid #573653; padding: 5px 11px; min-height: 29px; border-radius: 6px; flex-shrink: 0; }
+.notification.success { color: #c0eadd; background: #172926; border-color: #35594e; }
 .notification button { min-height: 21px; margin-left: 5px; }
 
 .panel { border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); box-shadow: 0 2px 0 #08070c88; min-width: 0; }
@@ -192,12 +193,19 @@ h1, h2, h3, p { margin: 0; }
 .overlay { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: #0a0711bf; padding: 15px; }
 .dialog { width: min(465px, 98%); max-height: calc(100vh - 30px); overflow: auto; box-shadow: 0 14px 70px #070410; }
 .dialog-content { padding: 14px; display: grid; gap: 11px; }
-.dialog-content label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #cfc1dd; }
+.dialog-content label, .dialog-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #cfc1dd; }
 .dialog-content input:not([type="checkbox"]), .dialog-content textarea, .dialog-content select { width: 57%; }
 .dialog-content textarea { min-height: 68px; resize: vertical; }
 .dialog-content p, .dialog-content small { color: #bbaccb; }
 .dialog-content .error { color: #f7aabd; }
 .primary { border-color: #7f5aa5; background: #442e63; color: #f0ddff; min-height: 30px; }
+.export-action { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.export-action[aria-busy="true"] { opacity: 1; }
+.export-spinner { width: 13px; height: 13px; border: 2px solid #9b78c3; border-top-color: #f0ddff; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .export-spinner { animation: export-spin .8s linear infinite; }
+}
+@keyframes export-spin { to { transform: rotate(360deg); } }
 .danger { border-color: #915571; background: #512637; }
 @media (max-width: 1120px) {
   .instrument { padding-inline: 9px; }

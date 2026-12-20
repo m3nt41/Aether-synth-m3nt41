@@ -289,6 +289,41 @@ async fn open_project(path: PathBuf, app: tauri::AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
+async fn suggest_wav_path(last_path: Option<PathBuf>, app: tauri::AppHandle) -> Result<PathBuf> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = last_path
+            .as_deref()
+            .and_then(Path::parent)
+            .filter(|path| path.is_dir())
+            .map(Path::to_path_buf)
+            .or_else(|| app.path().desktop_dir().ok().filter(|path| path.is_dir()))
+            .or_else(|| app.path().document_dir().ok().filter(|path| path.is_dir()));
+        match folder {
+            Some(folder) => available_wav_path(&folder).map_err(message),
+            None => Ok(PathBuf::from("Aether.wav")),
+        }
+    })
+    .await
+    .map_err(message)?
+}
+
+fn available_wav_path(folder: &Path) -> std::io::Result<PathBuf> {
+    let mut suffix = 0_u64;
+    loop {
+        let path = if suffix == 0 {
+            folder.join("Aether.wav")
+        } else {
+            folder.join(format!("Aether({suffix}).wav"))
+        };
+        match fs::symlink_metadata(&path) {
+            Ok(_) => suffix += 1,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(path),
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[tauri::command]
 async fn render(
     path: PathBuf,
     bars: u16,
@@ -460,6 +495,7 @@ pub fn run() {
             name_track,
             save_project,
             open_project,
+            suggest_wav_path,
             render,
             audio_devices,
             audio_settings,
@@ -474,6 +510,27 @@ pub fn run() {
 mod tests {
     use super::*;
     use aether_engine::model::{NoteEvent, Param};
+
+    #[test]
+    fn wav_suggestion_uses_the_first_free_name_in_the_destination() {
+        let folder = std::env::temp_dir().join(format!("aether-wav-names-{}", std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        let base = folder.join("Aether.wav");
+        let first = folder.join("Aether(1).wav");
+        let second = folder.join("Aether(2).wav");
+        let third = folder.join("Aether(3).wav");
+        assert_eq!(available_wav_path(&folder).unwrap(), base);
+        fs::write(&base, b"previous export").unwrap();
+        assert_eq!(available_wav_path(&folder).unwrap(), first);
+        fs::create_dir(&first).unwrap();
+        fs::write(&third, b"another export").unwrap();
+        assert_eq!(available_wav_path(&folder).unwrap(), second);
+        assert_eq!(fs::read(&base).unwrap(), b"previous export");
+        fs::remove_file(base).unwrap();
+        fs::remove_dir(first).unwrap();
+        fs::remove_file(third).unwrap();
+        fs::remove_dir(folder).unwrap();
+    }
 
     #[test]
     fn arming_a_take_copies_the_live_sound_only_into_an_empty_layer() {

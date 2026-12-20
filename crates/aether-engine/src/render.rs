@@ -21,8 +21,6 @@ pub fn export_wav(
             layer.mute = selected != i;
             layer.solo = false;
         }
-        // The render is finite even when a track was deliberately frozen.
-        layer.patch.freeze = false;
         if !layer.mute && (!layer.notes.is_empty() || layer.audio.is_some()) {
             max_release =
                 max_release.max(layer.patch.sanitized().get(crate::model::Param::Release));
@@ -44,7 +42,7 @@ pub fn export_wav(
     let mut quiet_since = 0;
     for frame in 0..frames + tail_frames {
         if frame == frames {
-            engine.finish_playback();
+            engine.finish_render();
         }
         let stereo = engine.sample([0.0; 2]);
         for sample in stereo {

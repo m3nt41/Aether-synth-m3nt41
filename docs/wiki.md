@@ -38,8 +38,8 @@ El pedal retiene las notas después de soltar las teclas. **Sustain** en la envo
 
 1. Selecciona una de las ocho capas y configura su número de compases. La selección indica el destino de **Grabar**. Mientras suenan los loops, puedes tocar y probar presets y perillas en el **Instrumento en vivo**. Las capas grabadas conservan sus notas, automatización y sonido.
 2. Ajusta **BPM**, el **Metrónomo** y la cuenta de **Entrada**. Puedes escribir el BPM o usar la rueda del ratón encima del control.
-3. Elige un modo. **Notas** sustituye la toma de eventos cuando grabas notas nuevas. **Overdub** añade notas y movimientos de parámetros. **Audio** captura el instrumento en vivo y, si habilitas la entrada en **Audio / MIDI**, también la captura predeterminada de Windows.
-4. Elige **Libre** o una rejilla de **1/16**, **1/8** o **1/4**, y pulsa **Grabar**. Si ya suena un loop, vuelve al inicio y entra tras la cuenta configurada. La capa muestra en rosa las notas que vas tocando, incluidas las que mantienes pulsadas. En **Audio** muestra cuánto del clip se ha capturado. **Notas** y **Audio** terminan al completar el ciclo como máximo. En **Overdub**, pulsa **Finalizar**.
+3. Elige un modo. **Notas** sustituye la toma de eventos cuando grabas notas nuevas. **Overdub** añade notas y movimientos de parámetros. **Audio directo** captura el sonido del instrumento en vivo, con su pitch bend y sus efectos. Si habilitas la entrada en **Audio / MIDI**, también captura la entrada predeterminada de Windows.
+4. Elige **Libre** o una rejilla de **1/16**, **1/8** o **1/4**, y pulsa **Grabar**. Si ya suena un loop, vuelve al inicio y entra tras la cuenta configurada. La capa muestra en rosa las notas que vas tocando, incluidas las que mantienes pulsadas. En **Audio directo** muestra cuánto del clip se ha capturado. Al completar el ciclo en **Notas** o **Audio directo**, la toma se guarda, el instrumento en vivo se silencia y los loops siguen sonando. En **Overdub**, pulsa **Finalizar**.
 5. Usa **M** para silenciar una pista, **S** para escucharla en solo y sus deslizadores para ajustar volumen y panorama. **Deshacer toma** recupera la toma anterior.
 
 La captura permite hasta 24 segundos por pista a 48 kHz. Los clips de audio cambian su velocidad al variar el BPM. Las notas grabadas conservan su afinación.
@@ -56,5 +56,6 @@ Al grabar **Notas** u **Overdub** en una capa libre, la toma adopta el instrumen
 ## Guarda, exporta y conecta MIDI
 
 - Usa **Guardar** para conservar un proyecto editable y **Abrir** para recuperarlo.
-- En **Exportar WAV**, elige mezcla completa o una pista y el número de compases. El WAV se guarda en estéreo a 48 kHz y 24 bits, con cola de efectos.
+- En **Exportar WAV**, elige mezcla completa o una pista y el número de compases. Los clips de notas se vuelven a sintetizar con su preset y automatización. Los clips de **Audio directo** usan las muestras capturadas. El WAV se guarda en estéreo a 48 kHz y 24 bits. Las colas de efectos de las notas pueden alargarlo más allá de los compases elegidos.
+- **Elegir destino** propone el primer nombre libre, desde `Aether.wav` y luego `Aether(1).wav`, `Aether(2).wav`, etc. En Windows abre el Escritorio la primera vez y luego usa la última carpeta elegida durante la sesión. Al confirmar, la interfaz indica que está renderizando y muestra **WAV guardado** con el nombre del archivo al terminar.
 - Selecciona un controlador en **Audio / MIDI → Entrada MIDI**. Desde ese panel también puedes elegir salida, frecuencia, búfer y **16 o 32 voces**. El dispositivo puede entregar un bloque distinto del solicitado. Pasa el puntero sobre el indicador WASAPI para ver el tamaño real. Si oyes cortes, prueba un búfer mayor o reduce la polifonía a 16 voces.
